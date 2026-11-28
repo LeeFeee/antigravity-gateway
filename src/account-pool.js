@@ -28,8 +28,11 @@ function errorCategory(error) {
   if (isModelCapacityFailure(status, error?.details)) return 'capacity';
   if (status === 429 || /resource.*exhausted|quota|rate.?limit/i.test(source)) return 'quota';
   if (/fetch failed|network|timeout|timed out|econnreset|econnrefused|enotfound|eai_again|socket|tls|dns/i.test(source)) return 'transient';
-  if (status === 401 || status === 403 || (status >= 400 && status < 500 && /direct_refresh_failed/i.test(source)) || /invalid_grant|refresh token|auth.*missing|登录态|unauthenticated|permission.?denied|forbidden|verify\s*your\s*account|account.*verif|security.*challenge|account.*(?:disabled|suspended)/i.test(source)) return 'account';
+  // A failed token-refresh transport can mention credentials or 登录态.
+  // Its retryable HTTP status must not turn that wording into a persisted
+  // authentication quarantine, which would prevent the next automatic refresh.
   if (status === 408 || status === 425 || status >= 500) return 'transient';
+  if (status === 401 || status === 403 || (status >= 400 && status < 500 && /direct_refresh_failed/i.test(source)) || /invalid_grant|refresh token|auth.*missing|登录态|unauthenticated|permission.?denied|forbidden|verify\s*your\s*account|account.*verif|security.*challenge|account.*(?:disabled|suspended)/i.test(source)) return 'account';
   return 'request';
 }
 

@@ -33,13 +33,6 @@ const PROFILES = {
   }
 };
 
-const SOURCE_EVIDENCE = {
-  claude: new Set(['claude-tui-system-template', 'claude-sdk-system-template', 'claude-sdk-compact-system-template']),
-  hermes: new Set(['hermes-instructions-template', 'hermes-instructions-no-skills-template']),
-  pi: new Set(['pi-developer-template']),
-  dsh: new Set(['dsh-developer-template', 'dsh-web-developer-template'])
-};
-
 const APPLY_PATCH_GRAMMAR = 'start: begin_patch hunk+ end_patch\nbegin_patch: "*** Begin Patch" LF\nend_patch: "*** End Patch" LF?\n\nhunk: add_hunk | delete_hunk | update_hunk\nadd_hunk: "*** Add File: " filename LF add_line+\ndelete_hunk: "*** Delete File: " filename LF\nupdate_hunk: "*** Update File: " filename LF change_move? change?\n\nfilename: /(.+)/\nadd_line: "+" /(.*)/ LF -> line\n\nchange_move: "*** Move to: " filename LF\nchange: (change_context | change_line)+ eof_line?\nchange_context: ("@@" | "@@ " /(.+)/) LF\nchange_line: ("+" | "-" | " ") /(.*)/ LF\neof_line: "*** End of File" LF\n\n%import common.LF\n';
 
 class ToolContractError extends Error {
@@ -160,28 +153,113 @@ function customValidator(tool, options) {
   if (tool.kind !== 'custom') return null;
   const supplied = options.customToolValidators && own(options.customToolValidators, tool.name) ? options.customToolValidators[tool.name] : undefined;
   if (supplied !== undefined && typeof supplied !== 'function') fail('自定义工具校验器必须是函数。', { code: 'invalid_tool_validator', status: 400 });
-  if (supplied) return supplied;
+  if (supplied) return { validate: supplied, owner: 'gateway' };
   const format = tool.format;
-  if (!format || format.type === 'text') return value => typeof value === 'string';
-  if ((tool.clientName ?? tool.name) === 'apply_patch' && format.type === 'grammar' && format.syntax === 'lark' && format.definition === APPLY_PATCH_GRAMMAR) return validPatch;
-  fail('此自定义工具 grammar 尚无已验证的本地校验器。', { code: 'unsupported_tool_grammar', status: 400, details: { name: tool.name, syntax: format.syntax || null } });
+  if (format == null || object(format) && format.type === 'text') return { validate: value => typeof value === 'string', owner: 'gateway' };
+  if (!object(format) || format.type !== 'grammar' || typeof format.syntax !== 'string' || !format.syntax.trim()
+    || typeof format.definition !== 'string' || !format.definition.trim()) {
+    fail('自定义工具 format 必须是 text 或含完整 syntax、definition 字符串的 grammar。', { code: 'invalid_tool_format', status: 400 });
+  }
+  if ((tool.clientName ?? tool.name) === 'apply_patch' && format.syntax === 'lark' && format.definition === APPLY_PATCH_GRAMMAR) return { validate: validPatch, owner: 'gateway' };
+  // Carry an unfamiliar grammar unchanged to the model and raw custom input
+  // back to the client. Do not evaluate it or claim constrained decoding.
+  return { validate: value => typeof value === 'string', owner: 'client' };
 }
 
+const FILE_SCHEMA_KEYS = new Set(['type', 'properties', 'required', 'additionalProperties', ...ANNOTATIONS, 'description']);
+const FILE_FIELD_KEYS = new Set([...SCHEMA_KEYS, ...ANNOTATIONS, 'const', 'format', 'exclusiveMinimum', 'exclusiveMaximum']);
+function scalarField(field, types) {
+  return object(field) && types.includes(field.type) && Object.keys(field).every(key => FILE_FIELD_KEYS.has(key));
+}
+function fileCapability(tool) {
+  const schema = tool.schema, fields = schema?.properties;
+  if (!object(schema) || schema.type !== 'object' || !object(fields)
+    || Object.keys(schema).some(key => !FILE_SCHEMA_KEYS.has(key))
+    || own(schema, 'default') || !Array.isArray(schema.required)) return null;
+  const paths = ['path', 'file_path'].filter(key => scalarField(fields[key], ['string']));
+  if (paths.length !== 1) return null;
+  const pathField = paths[0], required = new Set(schema.required);
+  if (!required.has(pathField)) return null;
+  const description = String(tool.description || '') + '\n' + String(schema.description || '');
+  const text = (field) => String(fields[field]?.description || '');
+  const evidence = description + '\n' + Object.values(fields).map(field => String(field?.description || '')).join('\n');
+  const deniedOverwrite = /\b(?:not|never|cannot|can't|don't|doesn't|won't|no|without)\b(?:\s+\w+){0,3}\s+(?:overwrit\w*|replac\w*)\b/i;
+  const deniedOneBased = /\b(?:not|never|isn't|aren't)\b(?:\s+\w+){0,2}\s+(?:1|one)[- ](?:based|indexed)\b/i;
+  if (!/\b(?:file|filesystem)\b/i.test(description) || !/\bpath\b/i.test(text(pathField) + '\n' + description)) return null;
+  // A native view omits these optional controls. Only observed non-operative
+  // defaults may be omitted; unknown fields/defaults keep the full MCP view.
+  function subset(keys, extras = {}) {
+    if ([...required].some(key => !keys.includes(key))) return false;
+    return Object.entries(fields).every(([key, field]) => keys.includes(key)
+      || extras[key] && scalarField(field, [extras[key].type]) && !required.has(key)
+        && (!own(field, 'default') || own(extras[key], 'default') && field.default === extras[key].default));
+  }
+  const permissions = { sandbox_permissions: { type: 'string' }, justification: { type: 'string' } };
+  if (scalarField(fields.offset, ['integer', 'number']) && scalarField(fields.limit, ['integer', 'number'])
+    && subset([pathField, 'offset', 'limit'], { pages: { type: 'string' }, allow_large: { type: 'boolean', default: false }, ...permissions })
+    && /\bread(?:s|ing)?\b[\s\S]{0,100}\b(?:file|filesystem)\b/i.test(description)
+    && /\bline\b/i.test(text('offset')) && /\b(?:number of lines|line count)\b/i.test(text('limit'))
+    && !/\b(?:byte|character|zero[- ]based|zero[- ]indexed|0[- ]based|0[- ]indexed)\b/i.test(text('offset'))
+    && !/\b(?:zero|0)[- ](?:based|indexed)\b/i.test(description)
+    && !deniedOneBased.test(evidence)
+    && (/\b1[- ](?:based|indexed)\b|\bone[- ](?:based|indexed)\b/i.test(text('offset'))
+      || /\bline numbers? starting (?:at|from) 1\b/i.test(description))
+    && (!own(fields.offset, 'default') || Number.isSafeInteger(fields.offset.default) && fields.offset.default >= 1)) {
+    return { operation: 'read', pathField };
+  }
+  if (scalarField(fields.content, ['string']) && required.has('content') && subset([pathField, 'content'], permissions)
+    && /\b(?:write|writes|writing|create|creates|replace|replaces)\b[\s\S]{0,100}\b(?:file|content)\b/i.test(description)
+    && /\boverwrit\w*\b|\b(?:complete(?:ly)?|full(?:y)?|entire)\b[\s\S]{0,35}\breplac\w*\b|\breplac\w*\b[\s\S]{0,35}\b(?:complete(?:ly)?|full(?:y)?|entire|existing content)\b/i.test(evidence)
+    && !deniedOverwrite.test(evidence)
+    && !/\boverwrit\w*\b[\s\S]{0,25}\b(?:unsupported|disabled|forbidden|not allowed)\b/i.test(evidence)
+    && !/\b(?:append\w*|base64|binary|encod(?:e|ed|ing))\b/i.test(evidence)) {
+    return { operation: 'write', pathField };
+  }
+  if (scalarField(fields.old_string, ['string']) && scalarField(fields.new_string, ['string'])
+    && scalarField(fields.replace_all, ['boolean']) && required.has('old_string') && required.has('new_string')
+    && subset([pathField, 'old_string', 'new_string', 'replace_all'], permissions)
+    && /\b(?:exact|literal)\b[\s\S]{0,45}\b(?:string|text|replac\w*)\b|\breplac\w*\b[\s\S]{0,45}\b(?:exact|literal)\b/i.test(description)
+    && /\b(?:all|every)\b[\s\S]{0,25}\b(?:occurrences|matches|instances)\b/i.test(text('replace_all'))
+    && !/\b(?:fuzzy|regex|regular expression)\b/i.test(evidence)
+    && !/\b(?:not|never|isn't|aren't)\b(?:\s+\w+){0,2}\s+(?:exact|literal)\b/i.test(evidence)
+    && !deniedOverwrite.test(text('replace_all'))
+    && (!own(fields.replace_all, 'const') || fields.replace_all.const === true)
+    && (!Array.isArray(fields.replace_all.enum) || fields.replace_all.enum.includes(true))) {
+    return { operation: 'edit', pathField };
+  }
+  return null;
+}
 function recognizedRule(tool, normalized, options) {
-  const profile = options.clientIdentity;
-  // A verified client/framework source and the complete tool fingerprint own
-  // this parameter view. Runtime version strings do not change its meaning.
-  if (options.checkpoint || normalized.autoMode || !profile || !own(PROFILES, profile.client)
-    || !Array.isArray(profile.evidence) || !profile.evidence.some(evidence => SOURCE_EVIDENCE[profile.client].has(evidence))) return null;
-  const rules = own(PROFILES, profile.client) ? PROFILES[profile.client] : null;
-  const rule = rules && own(rules, tool.name) ? rules[tool.name] : null;
-  return rule && rule.slice(2).includes(fingerprint(tool))
-    ? { operation: rule[0], pathField: rule[1], client: profile.client, templateVersion: profile.templateVersion } : null;
+  if (options.checkpoint || normalized.autoMode || tool.internal || (tool.kind || 'function') !== 'function') return null;
+  // The source tool owns its semantics independently of the client's identity,
+  // family or version. Captured declarations are only a fast path; small prose
+  // changes can retain a capability when the field semantics still prove it.
+  const hash = fingerprint(tool);
+  for (const [client, rules] of Object.entries(PROFILES)) {
+    const rule = own(rules, tool.name) ? rules[tool.name] : null;
+    if (rule?.slice(2).includes(hash)) return { operation: rule[0], pathField: rule[1], client,
+      templateVersion: options.clientIdentity?.templateVersion };
+  }
+  const capability = fileCapability(tool);
+  return capability ? { ...capability, client: 'file-capability' } : null;
 }
 
 const TEXT_EXTENSIONS = new Set(['.txt', '.md', '.mdx', '.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.json', '.jsonl', '.yaml', '.yml', '.toml', '.xml', '.html', '.css', '.scss', '.py', '.go', '.rs', '.c', '.h', '.cpp', '.hpp', '.java', '.kt', '.sh', '.bash', '.zsh', '.sql', '.csv', '.log', '.ini', '.conf', '.env', '.svg']);
-const absolutePath = value => typeof value === 'string' && value.startsWith('/') && !value.includes('\0');
-const textPath = value => absolutePath(value) && (TEXT_EXTENSIONS.has(path.posix.extname(value).toLowerCase()) || /^(?:README|LICENSE|Dockerfile|Makefile|\.gitignore|\.env)$/i.test(path.posix.basename(value)));
+function pathFlavor(value) {
+  if (typeof value !== 'string' || !value || value.includes('\0')) return null;
+  // Classify the remote client's spelling, never the gateway host's OS. Drive
+  // relative C:foo and root-relative \foo need client context and stay in MCP.
+  if (/^[A-Za-z]:[\\/]/.test(value)) return path.win32;
+  if (/^(?:\\\\|\/\/)[?.][\\/]/.test(value)) return null;
+  if (/^(?:\\\\|\/\/)[^\\/]+[\\/][^\\/]+(?:[\\/]|$)/.test(value)) return path.win32;
+  return value.startsWith('/') ? path.posix : null;
+}
+const absolutePath = value => Boolean(pathFlavor(value));
+const textPath = value => {
+  const flavor = pathFlavor(value);
+  return Boolean(flavor && (TEXT_EXTENSIONS.has(flavor.extname(value).toLowerCase())
+    || /^(?:README|LICENSE|Dockerfile|Makefile|\.gitignore|\.env)$/i.test(flavor.basename(value))));
+};
 const MCP_JSON_WRAPPER_SCHEMA = {
   type: 'object',
   properties: {
@@ -291,7 +369,11 @@ function* prepareAntigravityToolsSteps(normalized, options = {}) {
     source.kind ||= 'function';
     if (!['function', 'custom'].includes(source.kind)) fail('不支持此工具种类。', { code: 'unsupported_tool_type', status: 400 });
     const validator = sourceValidators.get(tool.name);
-    const checkCustom = customValidator(source, options);
+    const customValidation = customValidator(source, options), checkCustom = customValidation?.validate;
+    const description = (tool.description || '') + (source.kind === 'custom' && source.format
+      ? '\nComplete original custom input format:\n' + JSON.stringify(source.format)
+        + (customValidation.owner === 'client' ? '\nInput must satisfy the declared grammar. Grammar validation and execution belong to the client; preserve the exact raw input string.' : '')
+      : '');
     const executionOwner = modelService ? 'Gateway model-service tool' : 'Client-executed tool';
     const contract = { source, validator, checkCustom, views: [], rule: rules.get(tool.name) };
     const projected = !modelService && object(source.schema) && source.schema.type === 'object' && !own(source.schema.properties || {}, 'toolSummary') ? projectSimple(source.schema) : null;
@@ -317,11 +399,11 @@ function* prepareAntigravityToolsSteps(normalized, options = {}) {
       nativeSchema.properties.toolSummary = { type: 'STRING', description: SUMMARY };
       schema.required = [...(schema.required || []), 'toolSummary']; nativeSchema.required = [...(nativeSchema.required || []), 'toolSummary'];
       const extra = needsJSON ? ` Undeclared extra business fields use ${jsonName}; toolSummary is transport metadata only in this view.` : ' toolSummary is transport metadata only in this view.';
-      yield* register({ name: directName, kind: 'function', description: `${executionOwner} in the gateway MCP compatibility namespace.${extra}\n${tool.description || ''}`, schema, nativeSchema }, 'mcp-direct');
+      yield* register({ name: directName, kind: 'function', description: `${executionOwner} in the gateway MCP compatibility namespace.${extra}\n${description}`, schema, nativeSchema }, 'mcp-direct');
     }
     if (needsJSON) {
       jsonWrapperValidator ||= yield compiler(MCP_JSON_WRAPPER_SCHEMA);
-      yield* register({ name: jsonName, kind: 'function', description: `${executionOwner} in the gateway MCP compatibility namespace. Decode argumentsJson once; no business fields are removed.\n${tool.description || ''}\nComplete original JSON Schema (validated locally before execution):\n${JSON.stringify(source.schema)}`, schema: clone(MCP_JSON_WRAPPER_SCHEMA), nativeSchema: clone(MCP_JSON_WRAPPER_WIRE) }, 'mcp-json', jsonWrapperValidator);
+      yield* register({ name: jsonName, kind: 'function', description: `${executionOwner} in the gateway MCP compatibility namespace. Decode argumentsJson once; no business fields are removed.\n${description}\nComplete original JSON Schema (validated locally before execution):\n${JSON.stringify(source.schema)}`, schema: clone(MCP_JSON_WRAPPER_SCHEMA), nativeSchema: clone(MCP_JSON_WRAPPER_WIRE) }, 'mcp-json', jsonWrapperValidator);
     }
     if (contract.rule && nativeCounts.get(contract.rule.operation) === 1) {
       const declaration = nativeView(contract.rule, tool, contract.fullName);
@@ -332,6 +414,7 @@ function* prepareAntigravityToolsSteps(normalized, options = {}) {
       ...(source.clientName != null ? { clientWireName: source.clientName } : {}),
       ...(source.namespace != null ? { clientNamespace: source.namespace } : {}),
       ...(source.format ? { clientFormat: clone(source.format) } : {}), compatibilityName: contract.fullName,
+      ...(customValidation ? { validationOwner: customValidation.owner } : {}),
       profile: contract.rule ? { client: contract.rule.client, templateVersion: contract.rule.templateVersion } : null,
       views: contract.views.map(view => ({ name: view.declaration.name, mode: view.mode })),
       ...(contract.rule && nativeCounts.get(contract.rule.operation) > 1 ? { nativeOmitted: 'ambiguous-native-name' } : {}) });

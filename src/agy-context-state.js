@@ -8,6 +8,7 @@ const { saveImageReference } = require('./agy-image-references');
 const { CLAUDE_COMPACTION_PROFILE, capturedSummaryReplacement } = require('./agy-client-compaction');
 const { runSync, runAsync } = require('./schema-steps');
 const { translateSubmittedToolHistory, translateSubmittedToolHistoryAsync } = require('./agy-submitted-tool-history');
+const { restoreIssuedToolGroupsSteps } = require('./agy-tool-provenance');
 const MAX_TIMELINE = 2048;
 const digest = value => crypto.createHash('sha256').update(value).digest('hex');
 
@@ -79,7 +80,7 @@ function wireContent(content, entry, { checkpointInstruction = false, nativeStre
   return { role: content.role, parts };
 }
 
-function* prepareNativeContextSteps(state, sourceContents, model, { translateHistory = translateSubmittedToolHistory, metadata, now = Date.now(), checkpoint = false, compactionProfile = '', clientProfile = '', imageStore, restoreStreamRecovery = true, toolAdapter } = {}) {
+function* prepareNativeContextSteps(state, sourceContents, model, { translateHistory = translateSubmittedToolHistory, metadata, now = Date.now(), checkpoint = false, compactionProfile = '', clientProfile = '', imageStore, restoreStreamRecovery = true, toolAdapter, issuedToolGroups = [] } = {}) {
   const nativeErrors = new Set(), verifiedToolSteps = new Set(), pendingRecovery = {};
   sourceContents = restoreClientProjections(state, sourceContents, model, { nativeErrors, verifiedToolSteps, clientProfile, restoreStreamRecovery, toolAdapter, now,
     ...(!checkpoint ? { pendingRecovery } : {}) });
@@ -135,7 +136,8 @@ function* prepareNativeContextSteps(state, sourceContents, model, { translateHis
   }
   state.nextStep = nextStep;
   state.timeline = entries.filter((_, i) => i !== instructionIndex).slice(-MAX_TIMELINE);
-  const restored = restoreHistory(state, sourceContents, model, { verifiedToolSteps });
+  const restored = yield* restoreIssuedToolGroupsSteps(
+    restoreHistory(state, sourceContents, model, { verifiedToolSteps }), toolAdapter, issuedToolGroups, verifiedToolSteps);
   // Signatures supplied by the caller are opaque bytes, not proof that this
   // account issued the step at this prefix. Conversely, a genuine upstream
   // step without a signature remains valid evidence of what was actually sent.

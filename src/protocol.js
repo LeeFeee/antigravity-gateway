@@ -310,9 +310,6 @@ function* normalizeToolsSteps(tools, protocol, compiler = compileSchema) {
     }
     if (protocol === 'chat' && tool?.type === 'custom') tool = { ...tool.custom, type: 'custom' };
     if (['responses', 'chat'].includes(protocol) && tool?.type === 'custom') {
-      const applyPatchHint = tool.name === 'apply_patch'
-        ? '\nThe raw input must be one complete Codex patch beginning with "*** Begin Patch" and ending with "*** End Patch".'
-        : '';
       const grammarHint = tool.format?.type === 'grammar' && typeof tool.format.definition === 'string'
         ? `\nThe raw input must satisfy this ${tool.format.syntax || 'declared'} grammar:\n${tool.format.definition}`
         : '';
@@ -320,9 +317,9 @@ function* normalizeToolsSteps(tools, protocol, compiler = compileSchema) {
         name: responseToolKey(tool.name, tool.namespace),
         ...(responseToolKey(tool.name, tool.namespace) !== tool.name ? { clientName: tool.name } : {}),
         ...(tool.namespace != null ? { namespace: tool.namespace } : {}),
-        description: `${tool.description || 'Free-form client tool input.'}${applyPatchHint}${grammarHint}`,
+        description: `${tool.description || 'Free-form client tool input.'}${grammarHint}`,
         kind: 'custom',
-        format: tool.format || null,
+        format: tool.format ?? null,
         // Gemini function declarations require object arguments. This wrapper
         // exists only on the upstream hop and is unwrapped before Codex sees
         // the Responses custom-tool call.

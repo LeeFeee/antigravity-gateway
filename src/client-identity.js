@@ -3,6 +3,7 @@
 const crypto = require('node:crypto');
 const { CODEX_167_CLIENT_PROFILE, CODEX_171_CLIENT_PROFILE, CODEX_COMPATIBLE_CLIENT_PROFILE } = require('./client-versions');
 const { IMAGE_TOOL_NAME, trustedModelServiceDefinition } = require('./agy-model-service-tools');
+const spans = require('./client-source-spans');
 
 // Evidence: tests/fixtures/agent-requests-20261107; these are template matches, not client authentication.
 const VERSIONS = Object.freeze({ claude: '2.1.322', hermes: '0.23.1', pi: '1.5.2', dsh: '0.2.2-rc.1', codex: '0.167.2' });
@@ -40,12 +41,9 @@ const CLAUDE_CLI_BILLING = /^x-anthropic-billing-header: cc_version=(\d+\.\d+\.\
 // Keep this broader entrypoint match scoped to classifier source evidence;
 // the independent interactive search helper still requires its own CLI match.
 const CLAUDE_CLASSIFIER_BILLING = /^x-anthropic-billing-header: cc_version=(\d+\.\d+\.\d+)(?:\.[a-z0-9]+)?; cc_entrypoint=(?:cli|sdk-cli);$/;
-// Exact independent classifier captures; keep private policy text out of fixtures.
-// These fingerprints authorize removing only the separate first billing block.
-const CLAUDE_CLASSIFIER_POLICIES = Object.freeze({
-  severity: Object.freeze({ length: 140918, sha256: '3e91aa36d70794fc8d99bff41e3c55a9afa1f74fa8b1d3d0c544564e6675f4b1' }),
-  block: Object.freeze({ length: 140239, sha256: '6013166619a307df2fd9a0c62dfc78fae80611155a9b41d7823d97410712117c' })
-});
+// The actual output grammar, not a release-specific full policy fingerprint,
+// proves classification. Only its separate source billing block is removed.
+const CLASSIFIER_FORMATS = new Set(['severity', 'block']);
 const LEGACY_CLAUDE_IDENTITY = 'You are an AI coding agent operating behind a protocol-compatible client.';
 const CLAUDE_CORE = 'You are an agent working with the user toward their goals, using your own judgment along the way. Use the instructions below and the tools available to you to assist the user.';
 const CLAUDE_COMPACT_CORE = 'You are an agent working with the user toward their goals, using your own judgment along the way.';
@@ -187,11 +185,79 @@ function detectTemplate(text) {
     return { client: 'dsh', evidence: dshFileReference ? 'dsh-web-developer-template' : 'dsh-developer-template',
       templateVersion: dshFileReference ? '0.2.1-rc.2' : VERSIONS.dsh };
   }
+  return localTemplate(text);
+}
+
+// Each family proves only the local framework it owns. Version labels and
+// unrelated paragraphs never decide whether its identity sentence is editable.
+function localTemplate(text) {
+  if (typeof text !== 'string') return null;
+  const value = spans.matchingView(text).text, leading = value.length - value.trimStart().length;
+  if (!spans.unprotected(text, 0, text.length - text.trimStart().length + 1)) return null;
+  const start = value.slice(leading);
+  const billing = /^x-anthropic-billing-header: cc_version=(\d+\.\d+\.\d+)(?:\.[a-z0-9]+)?; cc_entrypoint=(?:cli|sdk-cli);\s*/.exec(start);
+  const claude = start.slice(billing?.[0].length || 0);
+  const official = [CLAUDE_IDENTITY, CLAUDE_TUI_IDENTITY, LEGACY_CLAUDE_IDENTITY]
+    .find(identity => claude.startsWith(identity + '\n'));
+  if (official && claude.slice(official.length).trimStart().startsWith(CLAUDE_COMPACT_CORE)
+    && /(?:^|\n)# (?:Harness|System)\n/.test(claude)
+    && /(?:^|\n)# (?:Using your tools|Context management|Session-specific guidance)\n/.test(claude)) {
+    return { client: 'claude', ...(billing ? { templateVersion: billing[1] } : {}),
+      evidence: official === CLAUDE_TUI_IDENTITY ? 'claude-tui-structural-template' : 'claude-sdk-structural-template' };
+  }
+  if (spans.hermesEvidence(text).proven) return { client: 'hermes', evidence: 'hermes-structural-template' };
+  if (start.startsWith(PI_PREAMBLE.split('. Help')[0] + '.')
+    && /<tools>\n[\s\S]*<\/tools>/.test(start) && /<rules>\n[\s\S]*<\/rules>/.test(start)
+    && /<docs>\nPi documentation \(/.test(start) && /<cwd>\n[\s\S]*<\/cwd>/.test(start)) {
+    return { client: 'pi', evidence: 'pi-structural-template' };
+  }
+  if (start.startsWith(DSH_IDENTITY + '\n')
+    && spans.matches(text, /Check the \[exit code: N\] marker on every bash result;/g).length) {
+    return { client: 'dsh', evidence: 'dsh-structural-template' };
+  }
   return null;
+}
+
+function localIdentityEdits(text, client) {
+  const edits = [], add = (match, replacement, rule) => { if (match) edits.push({ ...match, replacement, rule }); };
+  const first = literal => spans.literalMatches(text, literal).find(match => !text.slice(0, match.start).trim());
+  if (client === 'hermes') {
+    add(first(HERMES_IDENTITY.trimEnd()), '', 'hermes-default-identity');
+    if (edits.length && /^[ \t]/.test(text.slice(edits[0].end))) edits[0].end++;
+  } else if (client === 'pi') {
+    add(first('You are a coding assistant running inside pi, a coding agent harness. '), '', 'pi-harness-identity');
+  } else if (client === 'dsh') {
+    const identity = first(DSH_IDENTITY);
+    if (identity) {
+      const suffix = /^\s*/.exec(text.slice(identity.end))[0];
+      add({ ...identity, end: identity.end + suffix.length }, '', 'dsh-harness-and-model-identity');
+      const model = spans.matches(text, /You are a coding agent powered by the [A-Za-z0-9._:/\[\]-]{1,160} model\./g)
+        .find(match => !text.slice(identity.end, match.start).trim());
+      if (model) add({ ...model, end: model.end + /^\s*/.exec(text.slice(model.end))[0].length }, '', 'dsh-harness-and-model-identity');
+    }
+  } else if (client === 'claude') {
+    const billing = spans.matches(text, /^\s*x-anthropic-billing-header: cc_version=\d+\.\d+\.\d+(?:\.[a-z0-9]+)?; cc_entrypoint=(?:cli|sdk-cli);\s*/g)[0];
+    const offset = billing?.end || text.length - text.trimStart().length;
+    const identity = [CLAUDE_IDENTITY, CLAUDE_TUI_IDENTITY, LEGACY_CLAUDE_IDENTITY]
+      .flatMap(literal => spans.literalMatches(text, literal)).find(match => match.start === offset);
+    if (identity) {
+      if (billing) add(billing, '', 'claude-billing-marker');
+      let end = identity.end;
+      // Match existing block joining: remove one separator, retaining the
+      // framework's own leading newline rather than collapsing source layout.
+      const newline = /^(?:\r\n|\n)/.exec(text.slice(end));
+      if (newline) end += newline[0].length;
+      add({ ...identity, end }, '', identity.text === CLAUDE_TUI_IDENTITY ? 'claude-tui-identity' : 'claude-sdk-identity');
+    }
+  }
+  return edits;
 }
 
 function instructionSources(normalized) {
   const sources = [{ location: 'system', text: normalized?.system }];
+  for (const [index, message] of (normalized?.instructionMessages || []).entries()) {
+    if (message?.role === 'system' || message?.role === 'developer') sources.push({ location: `instructionMessages.${index}`, text: message.text });
+  }
   for (const [index, message] of (normalized?.messages || []).entries()) {
     if (message?.role === 'system' || message?.role === 'developer') {
       sources.push({ location: `messages.${index}`, text: message.text });
@@ -211,10 +277,12 @@ function capturedCodexFramework(normalized) {
 }
 
 function codexTemplate(normalized, { clientProfile } = {}) {
-  if (!CODEX_FRAMEWORKS[clientProfile] && clientProfile !== CODEX_COMPATIBLE_CLIENT_PROFILE) return null;
   const matched = capturedCodexFramework(normalized);
   if (matched) return { client: 'codex', templateVersion: matched[1].templateVersion, evidence: 'codex-cli-fallback-template' };
-  if (normalized?.protocol !== 'responses' || normalized.instructions) return null;
+  if (normalized?.protocol !== 'responses') return null;
+  const owner = codexSource(normalized);
+  if (owner) return { client: 'codex', evidence: 'codex-structural-framework' };
+  if (normalized.instructions) return null;
   const first = normalized.instructionMessages?.[0];
   if (first?.role !== 'developer' || first.text !== CODEX_NEUTRAL_CATALOG
     || normalized.system !== normalized.instructionMessages.map(item => item.text).filter(Boolean).join('\n\n')) return null;
@@ -223,14 +291,26 @@ function codexTemplate(normalized, { clientProfile } = {}) {
     : { templateLineage: 'codex-neutral-catalog' }), evidence: 'codex-neutral-catalog-template' };
 }
 
+function codexSource(normalized) {
+  if (normalized?.protocol !== 'responses' || typeof normalized.system !== 'string') return null;
+  const messages = normalized.instructionMessages || [];
+  const projected = [normalized.instructions, ...messages.map(item => item.text)].filter(Boolean).join('\n\n');
+  if (projected !== normalized.system) return null;
+  const index = messages.findIndex(message => message?.role === 'developer');
+  const ownInstructions = typeof normalized.instructions === 'string'
+    && spans.matchingView(normalized.instructions).text.startsWith(CODEX_IDENTITY);
+  const text = ownInstructions ? normalized.instructions : messages[index]?.text;
+  if (typeof text !== 'string') return null;
+  const value = spans.matchingView(text).text;
+  if (!value.startsWith(CODEX_IDENTITY) || !spans.unprotected(text, 0)
+    || !value.includes('Your capabilities:') || !/(?:^|\n)#+ (?:Task execution|Personality|Responsiveness)/.test(value)) return null;
+  return { text, instructions: ownInstructions, index };
+}
+
 function anthropicSystemBlockEvidence(blocks) {
-  if (!Array.isArray(blocks) || ![2, 3].includes(blocks.length)
+  if (!Array.isArray(blocks) || blocks.length < 2
     || blocks.some(block => block?.type !== 'text' || typeof block.text !== 'string' || !block.text.length)
     || !CLAUDE_CLASSIFIER_BILLING.test(blocks[0].text)) return null;
-  // The 2.1.330 WebFetch helper has exactly these two framework blocks and
-  // no main-agent Harness. Do not grant arbitrary two-block text provenance.
-  if (blocks.length === 2 && (!CLAUDE_CLI_BILLING.test(blocks[0].text)
-    || blocks[1].text !== CLAUDE_TUI_IDENTITY)) return null;
   // Retain source boundaries without copying any policy or user context. The
   // normalizer creates this field itself; similarly named API input is ignored.
   return Object.freeze({ kind: 'anthropic-system-blocks', blocks: Object.freeze(blocks.map(block => Object.freeze({
@@ -241,32 +321,30 @@ function anthropicSystemBlockEvidence(blocks) {
 function anthropicSystemBlocks(normalized) {
   const evidence = normalized.clientSystemProvenance;
   if (evidence?.kind !== 'anthropic-system-blocks' || !Array.isArray(evidence.blocks)
-    || ![2, 3].includes(evidence.blocks.length) || typeof normalized.system !== 'string') return null;
-  const source = normalized.system, blocks = [];
+    || evidence.blocks.length < 2 || typeof normalized.system !== 'string') return null;
+  const source = normalized.system, blocks = [], ends = [];
   let offset = 0;
   for (const [index, block] of evidence.blocks.entries()) {
     if (block?.type !== 'text' || !Number.isSafeInteger(block.length) || block.length <= 0) return null;
     const text = source.slice(offset, offset + block.length);
     if (text.length !== block.length || hash(text) !== block.sha256) return null;
-    blocks.push(text); offset += block.length;
+    blocks.push(text); offset += block.length; ends.push(offset);
     // Anthropic text blocks join with one newline; separate system-role
     // messages, if present, join after that original source with two newlines.
     if (index < evidence.blocks.length - 1 && source[offset++] !== '\n') return null;
   }
   if (source.length > offset && !source.startsWith('\n\n', offset)) return null;
-  return { blocks, end: offset };
+  return { blocks, ends, end: offset };
 }
 
 function classifierBillingPrefix(normalized) {
   if (normalized?.protocol !== 'anthropic' || !normalized.autoMode || normalized.tools?.length
     || normalized.structuredSchema != null) return null;
-  const policy = Object.hasOwn(CLAUDE_CLASSIFIER_POLICIES, normalized.autoModeFormat)
-    ? CLAUDE_CLASSIFIER_POLICIES[normalized.autoModeFormat] : null;
-  const source = policy && anthropicSystemBlocks(normalized);
-  if (!source || source.blocks.length !== 3) return null;
+  const source = CLASSIFIER_FORMATS.has(normalized.autoModeFormat) && anthropicSystemBlocks(normalized);
+  if (!source) return null;
   const { blocks } = source;
-  if (!CLAUDE_CLASSIFIER_BILLING.test(blocks[0]) || blocks[1].length !== policy.length
-    || hash(blocks[1]) !== policy.sha256) return null;
+  if (!CLAUDE_CLASSIFIER_BILLING.test(blocks[0])
+    || require('./protocol').detectAutoModeFormat(blocks.slice(1).join('\n')) !== normalized.autoModeFormat) return null;
   return { end: blocks[0].length + 1, blocks };
 }
 
@@ -274,9 +352,9 @@ function tuiSearchHelperPrefix(normalized) {
   if (normalized?.protocol !== 'anthropic' || normalized.autoMode || normalized.tools?.length
     || normalized.structuredSchema != null) return null;
   const source = anthropicSystemBlocks(normalized);
-  if (!source || source.blocks.length !== 3 || !CLAUDE_CLI_BILLING.test(source.blocks[0])
+  if (!source || source.blocks.length < 3 || !CLAUDE_CLI_BILLING.test(source.blocks[0])
     || source.blocks[1] !== CLAUDE_TUI_IDENTITY || source.blocks[2] !== CLAUDE_SEARCH_CORE) return null;
-  return source;
+  return { ...source, end: source.ends[2] };
 }
 
 function tuiWebFetchHelperPrefix(normalized) {
@@ -287,9 +365,12 @@ function tuiWebFetchHelperPrefix(normalized) {
   if (normalized?.protocol !== 'anthropic' || normalized.autoMode || clientTools
     || normalized.structuredSchema != null) return null;
   const source = anthropicSystemBlocks(normalized);
-  if (!source || source.blocks.length !== 2 || !CLAUDE_CLI_BILLING.test(source.blocks[0])
+  if (!source || source.blocks.length < 2 || !CLAUDE_CLI_BILLING.test(source.blocks[0])
     || source.blocks[1] !== CLAUDE_TUI_IDENTITY) return null;
-  return source;
+  // A main-agent Harness remains a main request; only its independent source
+  // identity is removed by the ordinary rules below.
+  if (source.blocks[2]?.trimStart().startsWith(CLAUDE_COMPACT_CORE)) return null;
+  return { ...source, end: source.ends[1] };
 }
 
 function claudeAuxiliaryProfile(source, evidence, lineage = VERSIONS.claude) {
@@ -298,13 +379,21 @@ function claudeAuxiliaryProfile(source, evidence, lineage = VERSIONS.claude) {
     ...(version !== lineage ? { templateLineage: lineage } : {}), evidence: [evidence] };
 }
 
+function webFetchSourceEvidence(source) {
+  return source.blocks.length === 2 ? 'claude-tui-web-fetch-helper-template' : 'claude-source-identity-prefix';
+}
+
+function searchSourceEvidence(source) {
+  return source.blocks.length === 3 ? 'claude-tui-search-helper-template' : 'claude-tui-search-identity-prefix';
+}
+
 function inferClientProfile(normalized, options = {}) {
   const classifier = classifierBillingPrefix(normalized);
   if (classifier) return claudeAuxiliaryProfile(classifier, 'claude-auto-mode-system-template');
   const helper = tuiSearchHelperPrefix(normalized);
-  if (helper) return claudeAuxiliaryProfile(helper, 'claude-tui-search-helper-template');
+  if (helper) return claudeAuxiliaryProfile(helper, searchSourceEvidence(helper));
   const fetchHelper = tuiWebFetchHelperPrefix(normalized);
-  if (fetchHelper) return claudeAuxiliaryProfile(fetchHelper, 'claude-tui-web-fetch-helper-template', '2.1.330');
+  if (fetchHelper) return claudeAuxiliaryProfile(fetchHelper, webFetchSourceEvidence(fetchHelper), '2.1.330');
   const found = instructionSources(normalized).map(source => detectTemplate(source.text)).filter(Boolean);
   const codex = codexTemplate(normalized, options);
   if (codex) found.push(codex);
@@ -313,12 +402,18 @@ function inferClientProfile(normalized, options = {}) {
   return { client, ...(found[0].templateVersion || !found[0].templateLineage
     ? { templateVersion: found[0].templateVersion || VERSIONS[client] } : {}),
     ...(found[0].templateLineage ? { templateLineage: found[0].templateLineage } : {}),
-    evidence: [...new Set(found.map(item => item.evidence))] };
+    evidence: [...new Set((detectTemplate(normalized.system)?.client === client
+      ? [detectTemplate(normalized.system)] : found).map(item => item.evidence))] };
 }
 
 function cleanInstruction(text, client, record) {
   const template = detectTemplate(text);
-  if (template?.client !== client) return text;
+  if (!template || template.client !== client) return text;
+  if (template.evidence.includes('structural')) {
+    const edits = localIdentityEdits(text, client), result = spans.applyEdits(text, edits);
+    if (result !== text) edits.forEach(edit => record(edit.rule));
+    return result;
+  }
   if (client === 'claude') {
     const prefix = claudePrefix(text);
     if (prefix.billing) record('claude-billing-marker');
@@ -339,7 +434,11 @@ function cleanInstruction(text, client, record) {
   if (client === 'hermes') {
     const start = text.length - text.trimStart().length;
     const paragraph = text.slice(start).split(/\n\s*\n/, 1)[0];
-    if (hash(paragraph) !== HERMES_INTRO_HASH) return text;
+    if (hash(paragraph) !== HERMES_INTRO_HASH) {
+      const edits = localIdentityEdits(text, client), result = spans.applyEdits(text, edits);
+      if (result !== text) edits.forEach(edit => record(edit.rule));
+      return result;
+    }
     record('hermes-default-identity');
     return text.slice(0, start) + text.slice(start + HERMES_IDENTITY.length);
   }
@@ -367,10 +466,19 @@ const TOOL_RULES = [
 
 function sanitizeToolDescription(tool, profile, record = () => {}) {
   if (typeof tool?.description !== 'string') return tool;
-  const rule = TOOL_RULES.find(item => item.client === profile?.client && item.name === tool.name && hash(tool.description) === item.digest);
+  const rule = TOOL_RULES.find(item => item.name === tool.name && (hash(tool.description) === item.digest
+    || (item.name === 'execute_code' && tool.schema?.properties?.code && tool.description.startsWith(item.edits[0][0]))
+    || (item.name === 'Read' && (tool.schema?.properties?.file_path || tool.schema?.properties?.path)
+      && tool.description.startsWith('Reads a file from the local filesystem.'))
+    || (item.name === 'ListAgents' && tool.schema?.type === 'object'
+      && tool.description.startsWith('List running Claude Code'))));
   if (!rule) return tool;
   let description = tool.description;
-  for (const [from, to] of rule.edits) description = description.replace(from, to);
+  for (const [from, to] of rule.edits) {
+    const matches = spans.literalMatches(description, from);
+    if (matches.length === 1) description = spans.applyEdits(description, [{ ...matches[0], replacement: to }]);
+  }
+  if (description === tool.description) return tool;
   record(rule.rule);
   return { ...tool, description };
 }
@@ -469,7 +577,7 @@ function sanitizeClientIdentity(normalized, options = {}) {
     // Keep additional instructions and every message untouched, including any
     // user-authored copies of the billing/identity phrases.
     normalized: { ...normalized, system: NEUTRAL_SEARCH_CORE + normalized.system.slice(searchHelper.end) },
-    metadata: { profile: claudeAuxiliaryProfile(searchHelper, 'claude-tui-search-helper-template'),
+    metadata: { profile: claudeAuxiliaryProfile(searchHelper, searchSourceEvidence(searchHelper)),
       rules: ['claude-billing-marker', 'claude-tui-identity', 'claude-search-helper-model-identity'] }
   };
   const fetchHelper = tuiWebFetchHelperPrefix(normalized);
@@ -479,7 +587,7 @@ function sanitizeClientIdentity(normalized, options = {}) {
     // Only these source-verified framework blocks change; appended system-role
     // instructions and all user content retain their exact bytes and roles.
     normalized: { ...normalized, system: CLAUDE_COMPACT_CORE + normalized.system.slice(fetchHelper.end) },
-    metadata: { profile: claudeAuxiliaryProfile(fetchHelper, 'claude-tui-web-fetch-helper-template', '2.1.330'),
+    metadata: { profile: claudeAuxiliaryProfile(fetchHelper, webFetchSourceEvidence(fetchHelper), '2.1.330'),
       rules: ['claude-billing-marker', 'claude-tui-identity'] }
   };
   const profile = inferClientProfile(normalized, options), rules = [];
@@ -495,16 +603,32 @@ function sanitizeClientIdentity(normalized, options = {}) {
       result.system = result.instructionMessages.map(item => item.text).filter(Boolean).join('\n\n');
       record('codex-cli-framework-identity');
       record('codex-cli-model-identity-note');
+    } else if (profile.evidence.includes('codex-structural-framework')) {
+      const owner = codexSource(normalized), edits = [];
+      if (owner) {
+        const identity = spans.literalMatches(owner.text, CODEX_IDENTITY)[0];
+        if (identity?.start === 0) edits.push({ ...identity, replacement: '' });
+        const note = spans.literalMatches(owner.text, CODEX_IDENTITY_NOTE);
+        if (note.length === 1) edits.push({ ...note[0], replacement: '' });
+        const text = spans.applyEdits(owner.text, edits);
+        if (owner.instructions) result.instructions = text;
+        else result.instructionMessages = normalized.instructionMessages.map((message, index) => index === owner.index ? { ...message, text } : message);
+        result.system = [result.instructions, ...(result.instructionMessages || []).map(item => item.text)].filter(Boolean).join('\n\n');
+        if (identity) record('codex-cli-framework-identity');
+        if (note.length === 1) record('codex-cli-model-identity-note');
+      }
     }
+    if (Array.isArray(normalized.tools)) result.tools = normalized.tools.map(tool => sanitizeToolDescription(tool, profile, record));
     return { normalized: result, metadata: { profile, rules } };
   }
-  if (profile) {
-    result.system = cleanInstruction(normalized.system, profile.client, record);
+  {
+    result.system = cleanInstruction(normalized.system, detectTemplate(normalized.system)?.client, record);
     result.messages = (normalized.messages || []).map((message, index) => {
       if (message.role === 'system' || message.role === 'developer') {
-        return transformInstruction(message, profile.client, record);
+        const client = detectTemplate(message.text)?.client;
+        return client ? transformInstruction(message, client, record) : message;
       }
-      if (profile.client !== 'claude' || !frameworkReminderBundle(message, profile, index)) return message;
+      if (profile?.client !== 'claude' || !frameworkReminderBundle(message, profile, index)) return message;
       // Only the leading framework bundle is eligible; later user quotes stay untouched.
       const counts = new Map(), pending = [];
       for (const part of message.parts) {
@@ -525,9 +649,20 @@ function sanitizeClientIdentity(normalized, options = {}) {
       if (transformed !== message) pending.forEach(record);
       return transformed;
     });
-    if (Array.isArray(normalized.tools)) result.tools = normalized.tools.map(tool => sanitizeToolDescription(tool, profile, record));
+    if (normalized.protocol === 'responses' && Array.isArray(normalized.instructionMessages)
+      && [normalized.instructions, ...normalized.instructionMessages.map(item => item.text)].filter(Boolean).join('\n\n') === normalized.system) {
+      const instructionsClient = detectTemplate(normalized.instructions)?.client;
+      if (instructionsClient) result.instructions = cleanInstruction(normalized.instructions, instructionsClient, record);
+      result.instructionMessages = normalized.instructionMessages.map(message => {
+        const client = ['system', 'developer'].includes(message.role) ? detectTemplate(message.text)?.client : null;
+        return client ? { ...message, text: cleanInstruction(message.text, client, record) } : message;
+      });
+      result.system = [result.instructions, ...result.instructionMessages.map(item => item.text)].filter(Boolean).join('\n\n');
+    }
   }
+  if (Array.isArray(normalized.tools)) result.tools = normalized.tools.map(tool => sanitizeToolDescription(tool, profile, record));
   return { normalized: result, metadata: { profile, rules } };
 }
 
-module.exports = { inferClientProfile, sanitizeClientIdentity, sanitizeToolDescription, anthropicSystemBlockEvidence, capturedCodexFramework };
+module.exports = { inferClientProfile, sanitizeClientIdentity, sanitizeToolDescription, anthropicSystemBlockEvidence, capturedCodexFramework,
+  localTemplate };

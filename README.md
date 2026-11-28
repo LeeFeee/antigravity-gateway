@@ -1,10 +1,14 @@
-# Antigravity Gateway 2.4.2
+# Antigravity Gateway 2.4.3
 
-将 Google Antigravity API 与 Google Gemini API 接入 Claude Code、Codex、Hermes、Pi 和 dsh，提供 Anthropic Messages、OpenAI Responses、Chat Completions，以及文件和图片接口。
+将 Google Antigravity API 与 Google Gemini API 接入 Claude Code CLI、Codex CLI、Hermes、Pi 和 dsh，提供 Anthropic Messages、OpenAI Responses、Chat Completions，以及文件和图片接口。
 
-2.4.2 修复 Claude Code WebFetch 的网页处理辅助请求：根据原始系统块识别并转换官方框架声明，解决该请求触发 Google `429 RESOURCE_EXHAUSTED` 后反复重试的问题。完整网页内容、用户指令、工具和所选模型档位继续保留，无需修改 Claude 配置。
+2.4.3 按实际请求结构、可确认来源的框架片段和每个工具的能力进行兼容转换，客户端版本只作参考。已知模板指纹保留为快捷路径；模板措辞、段落位置或换行变化时，仍分别处理有依据的框架声明，保留用户 SOUL、规则、技能、权限及完整工具契约。
 
-同时修复 dsh 异步标题请求覆盖主对话账号绑定的问题，避免正常工具续轮因此切换账号并丢失签名关联。
+文件工具支持 Windows 盘符和 UNC 路径往返；无法等价映射的工具保留完整 MCP/JSON 契约，由原客户端执行。自定义工具的格式声明和原始输入继续保留，不因工具同名而强加其他格式。
+
+同时修复两类真实故障：账号刷新连接失败被误判为认证失效、导致后续刷新跳过账号；dsh 使用标准会话头时，异步标题请求覆盖主对话账号绑定、导致工具续轮丢失签名关联。Claude WebFetch 的框架转换、原生搜索与 Auto 审批继续保留。
+
+客户端压缩或更换缓存标识后，仍提交的完整工具调用组会与网关已有签发记录核对，精确匹配时保留真实 Google 工具签名和原生参数。账号继续正常轮询，不恢复客户端已经删除的历史，也不代替客户端执行工具。上游仅返回空文本、签名或输入用量时，不再被标成成功完成。
 
 默认使用 Google Antigravity API 的 `gemini-4-hydrogen-high`，模型列表优先展示 Gemini 4 系列；用户显式指定的模型及档位仍原样路由。Claude Code 的 Antigravity Auto 审批使用 `gemini-4-hydrogen-low`，Gemini API 审批继续使用对应的 `-g` 模型，不依赖修改客户端 Auto 设置。
 

@@ -8,6 +8,7 @@ const { FileLease, acquireFileLease, cleanupPendingLeases } = require('./agy-fil
 const { compatibleHistoryModels } = require('./agy-request-profile');
 const { streamErrorContent, isStreamError, validStreamContents, capturedCancellationPair } = require('./agy-stream-recovery');
 const { CLAUDE_COMPACTION_PROFILE } = require('./agy-client-compaction');
+const { issuedToolGroupRecords } = require('./agy-tool-provenance');
 const { clientToolResultSource, createToolReceiptTransform, restoreToolReceipt } = require('./agy-tool-results');
 
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -16,6 +17,12 @@ const TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_FILE_BYTES = 16 * 1024 * 1024;
 const MAX_TIMELINE_CONTENTS = 2048;
 const locks = new Map();
+// Shared by account providers in this process. Retain only issued call parts,
+// never duplicate complete states, prompts or client tool-result bodies.
+const issuedIndexes = new Map();
+const MAX_ISSUED_GROUPS = 2048;
+const MAX_ISSUED_INDEX_BYTES = 16 * 1024 * 1024;
+const MAX_STATE_DIRECTORY_BYTES = 256 * 1024 * 1024;
 const hash = value => crypto.createHash('sha256').update(String(value)).digest('hex');
 
 function canonical(value) {
@@ -382,6 +389,7 @@ class AgySessionStore {
     this.diagnosticReporter = typeof diagnosticReporter === 'function' ? diagnosticReporter : null;
     this.memory = new Map();
     this.lastCleanup = 0;
+    this.issuedIndex = null;
   }
 
   bindDirectoryGuard(guard) {
@@ -418,12 +426,127 @@ class AgySessionStore {
 
   save(file, state) {
     state.at = this.now();
-    if (!file) { this.memory.set(state.key, structuredClone(state)); return; }
+    if (!file) { this.memory.set(state.key, structuredClone(state)); this.indexIssuedState(state, true); return; }
     const temporary = `${file}.${process.pid}.${crypto.randomUUID()}.tmp`;
     try {
       fs.writeFileSync(temporary, JSON.stringify(state), { mode: 0o600, flag: 'wx' });
       fs.renameSync(temporary, file);
+      this.indexIssuedState(state, true);
     } finally { try { fs.unlinkSync(temporary); } catch (e) { if (e.code !== 'ENOENT') throw e; } }
+  }
+
+  getIssuedIndex() {
+    if (this.issuedIndex) return this.issuedIndex;
+    const key = this.directory ? path.resolve(this.directory) : '';
+    let index = key && issuedIndexes.get(key);
+    if (!index) {
+      index = { states: new Map(), loaded: false, loadedAt: 0, loading: null, revision: 0 };
+      if (key) {
+        issuedIndexes.set(key, index);
+        while (issuedIndexes.size > 16) issuedIndexes.delete(issuedIndexes.keys().next().value);
+      }
+    }
+    this.issuedIndex = index;
+    return index;
+  }
+
+  indexIssuedState(state, saved = false) {
+    const index = this.getIssuedIndex();
+    const stamp = Object.entries(state.responses || {}).map(([key, value]) => `${key}:${value?.at}:${hash((Array.isArray(value?.content?.parts) ? value.content.parts : [])
+      .filter(part => part?.functionCall).map(part => part.thoughtSignature || '').join('\0'))}`).join('|');
+    const previous = index.states.get(state.key);
+    if (previous?.stamp === stamp) {
+      if (saved) previous.revision = ++index.revision;
+      previous.at = state.at;
+      return;
+    }
+    const groups = issuedToolGroupRecords(state, this.now(), this.ttlMs);
+    if (!groups.length && !index.loading) { index.states.delete(state.key); return; }
+    const bytes = Buffer.byteLength(JSON.stringify(groups));
+    index.states.set(state.key, { stamp, groups, bytes, at: state.at,
+      revision: saved ? ++index.revision : index.revision });
+    this.pruneIssuedIndex(index);
+  }
+
+  pruneIssuedIndex(index = this.getIssuedIndex()) {
+    const cutoff = this.now() - this.ttlMs;
+    for (const [key, state] of index.states) {
+      state.groups = state.groups.filter(record => record.at > cutoff);
+      if (state.at <= cutoff || (!state.groups.length && !index.loading)) index.states.delete(key);
+    }
+    let bytes = 0, groups = 0, states = 0;
+    for (const state of index.states.values()) {
+      bytes += state.bytes; groups += state.groups.length;
+      if (state.groups.length) states++;
+    }
+    for (const [key, state] of [...index.states].sort((a, b) => a[1].at - b[1].at)) {
+      if (states <= this.capacity && bytes <= MAX_ISSUED_INDEX_BYTES && groups <= MAX_ISSUED_GROUPS) break;
+      index.states.delete(key); bytes -= state.bytes; groups -= state.groups.length;
+      if (state.groups.length) states--;
+    }
+  }
+
+  async loadIssuedIndex(index) {
+    const revision = index.revision, seen = new Set();
+    if (!this.directory) {
+      for (const state of this.memory.values()) this.indexIssuedState(state);
+    } else {
+      let names;
+      try { names = await fs.promises.readdir(this.directory); }
+      catch (error) { if (error.code === 'ENOENT') names = []; else throw error; }
+      const files = [];
+      for (const name of names) {
+        if (!/^[a-f0-9]{64}\.json$/.test(name)) continue;
+        const file = path.join(this.directory, name);
+        try {
+          const stat = await fs.promises.lstat(file);
+          if (stat.isFile() && !stat.isSymbolicLink() && stat.size <= MAX_FILE_BYTES
+            && stat.mtimeMs > this.now() - this.ttlMs
+            && (typeof process.getuid !== 'function' || stat.uid === process.getuid())) files.push({ file, key: name.slice(0, -5), stat });
+        } catch (error) { if (!['ENOENT', 'EACCES'].includes(error.code)) throw error; }
+      }
+      let bytes = 0;
+      for (const { file, key, stat } of files.sort((a, b) => b.stat.mtimeMs - a.stat.mtimeMs).slice(0, this.capacity)) {
+        if (bytes + stat.size > MAX_STATE_DIRECTORY_BYTES) break;
+        bytes += stat.size; seen.add(key);
+        if ((index.states.get(key)?.revision || 0) > revision) continue;
+        try {
+          const state = JSON.parse(await fs.promises.readFile(file, 'utf8'));
+          if ((index.states.get(key)?.revision || 0) > revision) continue;
+          if (HASH.test(state?.owner) && validState(state, state.owner, key) && this.now() - state.at < this.ttlMs) this.indexIssuedState(state);
+        } catch (error) {
+          if (!(error instanceof SyntaxError) && !['ENOENT', 'EACCES'].includes(error.code)) throw error;
+        }
+      }
+      for (const [key, state] of index.states) if (!seen.has(key) && state.revision <= revision) index.states.delete(key);
+    }
+    this.pruneIssuedIndex(index);
+    index.loaded = true; index.loadedAt = this.now();
+  }
+
+  async issuedToolGroups(model, callIds, signal) {
+    signal?.throwIfAborted();
+    const ids = new Set(Array.isArray(callIds) ? callIds.filter(id => typeof id === 'string' && id) : []);
+    if (!ids.size || ids.size > MAX_TIMELINE_CONTENTS) return [];
+    const index = this.getIssuedIndex();
+    if (!index.loaded || this.now() - index.loadedAt >= 60_000) {
+      if (!index.loading) {
+        const loading = this.loadIssuedIndex(index).catch(error => {
+          try { this.diagnosticReporter?.('issued_tool_index_read_failed', { code: error.code || 'state_read_failed' }); } catch { /* diagnostics never change forwarding */ }
+          index.loaded = true; index.loadedAt = this.now();
+        });
+        index.loading = loading;
+        loading.finally(() => { if (index.loading === loading) { index.loading = null; this.pruneIssuedIndex(index); } });
+      }
+      await waitUntil(index.loading, signal);
+    }
+    signal?.throwIfAborted(); this.pruneIssuedIndex(index);
+    const output = new Map();
+    for (const state of index.states.values()) for (const record of state.groups) {
+      if (record.model === model && this.now() - record.at < this.ttlMs
+        && record.parts.every(part => ids.has(part.functionCall.id))) output.set(record.fingerprint, record);
+    }
+    return [...output.values()].map(record => ({ model: record.model, at: record.at, parts: structuredClone(record.parts) }));
   }
 
   cleanup() {

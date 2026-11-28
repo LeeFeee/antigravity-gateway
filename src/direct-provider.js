@@ -368,7 +368,7 @@ function* buildDirectRequestSteps(normalized, model, projectId, sessionId, repai
   }
   const state = native.state || newState('', '');
   native.context = yield prepareContext(state, request.contents, model, { metadata: native.modelInfo, now: native.now, checkpoint: native.checkpoint, compactionProfile: native.compactionProfile, clientProfile: native.clientProfile, imageStore: native.imageStore,
-    restoreStreamRecovery: native.restoreStreamRecovery, toolAdapter: native.toolAdapter });
+    restoreStreamRecovery: native.restoreStreamRecovery, toolAdapter: native.toolAdapter, issuedToolGroups: native.issuedToolGroups });
   request.contents = native.context.contents;
   return agentEnvelope({ ...request, model, project: projectId, state, metadata: native.modelInfo, now: native.now,
     step: native.context.step, requestType: native.checkpoint ? 'checkpoint' : 'agent' });
@@ -1088,6 +1088,11 @@ class DirectAntigravityProvider {
     const native = { state: nativeState, modelInfo: this.modelInfo(model), checkpoint: auxiliaryScope === 'compaction' || Boolean(compactionProfile), compactionProfile,
       clientProfile: model === CAPTURED_MODEL ? nativeClientProfile : '', identityClientProfile: nativeClientProfile, imageStore: this.imageStore, signal,
       restoreStreamRecovery: this.retryPolicy === 'agy' };
+    const submittedCallIds = [...new Set((normalized.messages || []).flatMap(message => (message.parts || [])
+      .filter(part => part.type === 'tool_call' && part.id).map(part => part.id)))];
+    if (submittedCallIds.length && this.sessionStore.issuedToolGroups) {
+      native.issuedToolGroups = await this.sessionStore.issuedToolGroups(model, submittedCallIds, signal);
+    }
     const requestBody = await buildDirectRequestAsync(normalized, model, project, sessionId, repairInstruction, null, native);
     if (native.context.toolRecovery?.retryCount === 9) {
       // The actual tool receipt is retained, but the native retry budget is
@@ -1425,6 +1430,16 @@ class DirectAntigravityProvider {
       for (const call of state.calls) if (!call.id) call.id = `call_${crypto.randomUUID().replaceAll('-', '')}`;
     }
     const termination = upstreamTermination(state);
+    // A real Google 200 can contain only an empty text/signature part and
+    // prompt usage, without any answer or terminal reason. A signature is
+    // provenance, not model output: do not report that payload as completed.
+    // Keep explicit filtering and complete text/tool events without STOP, and
+    // retain actual content already delivered by the existing stream recovery.
+    if (termination === 'complete' && !visiblePrefix && !state.text && !recoveredThinking && !state.thinking && !state.calls.length) {
+      throw new DirectProviderError('Antigravity 上游没有返回有效的文本、思考内容或工具调用。', {
+        code: 'invalid_upstream_response', status: 502
+      });
+    }
     if (termination === 'filtered' && state.calls.length) {
       throw new GatewayError('被上游过滤的响应不能执行工具。', { code: 'invalid_tool_call', status: 502 });
     }

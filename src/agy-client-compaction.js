@@ -20,10 +20,11 @@ function claudeSource(req, normalized) {
 }
 
 function capturedClaudeClient(req, normalized) {
-  // This legacy profile also selects the captured omitted-answer projection.
-  // Do not grant that projection to unrelated new templates from a UA alone.
-  return (clientRuntime(req)?.version === '2.1.285' || detectNativeCompaction(req, normalized))
-    && claudeSource(req, normalized) ? CLAUDE_COMPACTION_PROFILE : '';
+  // The name records the original capture, not an executable allow-list.
+  // Cancellation recovery additionally requires an observed cancellation,
+  // the exact issued projection/full history and the actual cancellation pair.
+  // Compaction separately proves its instruction contract below.
+  return claudeSource(req, normalized);
 }
 
 function detectNativeCompaction(req, normalized, promptHash = CAPTURED_PROMPT_SHA256) {

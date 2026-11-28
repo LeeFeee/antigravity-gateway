@@ -122,10 +122,15 @@ function fallbackSeed(payload = {}, normalized = {}) {
   });
 }
 
-function auxiliaryScope(req, normalized) {
-  const dsh = firstString(header(req, 'x-deepseek-harness-session-id'));
-  if (!dsh) return '';
-  if (dsh && header(req, 'x-deepseek-harness-compact') === '1') return 'compaction';
+function auxiliaryScope(req, payload, normalized) {
+  const legacySession = firstString(header(req, 'x-deepseek-harness-session-id'));
+  // Current dsh sends the standard session-id header instead of its older
+  // product-specific alias. The product name plus an explicit conversation
+  // proves this source; its changing version is only an observed label.
+  const commonSession = explicitSessionId(req, payload, { legacy: false, cacheKey: false });
+  const dshAgent = /^deepseek-harness(?:\/[^\s]+)?(?:\s|$)/i.test(firstString(header(req, 'user-agent')));
+  if (!legacySession && !(commonSession && dshAgent)) return '';
+  if (header(req, 'x-deepseek-harness-compact') === '1') return 'compaction';
   // Clients can send no-tool auxiliary and main tool requests under one ID.
   // Partition the declared tool surface, not natural-language intent. A tool
   // result stays on the main task even if the client omitted its definitions.
@@ -170,7 +175,7 @@ class SessionManager {
     const fallback = fallbackSeed(payload, normalized);
     const conversationRaw = firstString(explicit, fallback);
     const affinityRaw = firstString(explicitAffinity, parent, explicit, fallback);
-    const auxiliary = auxiliaryScope(req, normalized);
+    const auxiliary = auxiliaryScope(req, payload, normalized);
     const nativeCompaction = detectNativeCompaction(req, normalized);
     const nativeClientProfile = capturedNativeClient(req, normalized);
     const reliableConversation = Boolean(previous?.sessionId || explicitSessionId(req, payload, { legacy: false }));
