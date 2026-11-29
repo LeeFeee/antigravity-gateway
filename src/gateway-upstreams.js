@@ -15,8 +15,11 @@ class GatewayUpstreams {
   }
 
   providerFor(model) {
-    if (GEMINI_MODEL_IDS.has(model)) return 'gemini';
-    if (String(model).endsWith('-g')) throw new GatewayError('未注册的 Google Gemini API 模型。', { code: 'unknown_gemini_model', status: 404 });
+    const customProvider = this.modelStore?.providerFor?.(model);
+    if (customProvider) return customProvider;
+    const upstream = this.modelStore?.resolveModelId?.(model)?.upstreamModel || model;
+    if (GEMINI_MODEL_IDS.has(upstream)) return 'gemini';
+    if (String(upstream).endsWith('-g')) throw new GatewayError('未注册的 Google Gemini API 模型。', { code: 'unknown_gemini_model', status: 404 });
     return 'cloudcode';
   }
 

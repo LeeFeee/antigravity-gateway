@@ -35,6 +35,15 @@
 /skills/antigravity-video-understanding/scripts/*
 !/skills/antigravity-video-understanding/scripts/analyze_video.py
 
+# 本地部署增强：容器构建、补丁配方与测试资产
+!/Dockerfile
+!/docker-compose.yml
+!/supervisor.js
+!/patches/
+!/tests/
+!/docs/
+!/imports/
+
 # Never include local dependencies, credentials, account state or logs.
 node_modules/
 __pycache__/

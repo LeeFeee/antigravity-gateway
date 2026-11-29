@@ -37,7 +37,13 @@ const { acquireDirectoryGuard } = require('./src/agy-file-lease');
 const { manageService } = require('./src/service-manager');
 const { TerminalConsole } = require('./src/terminal-console');
 const { UsageStore } = require('./src/usage-store');
+const { UpdateService, handleDashboardUpdate } = require('./src/update-service');
 const { SessionManager, credentialScope } = require('./src/session-manager');
+const { ModelStore } = require('./src/model-store');
+const { handleDashboardModels } = require('./src/dashboard-models');
+const { CallLogStore } = require('./src/call-log-store');
+const { handleDashboardLogs } = require('./src/dashboard-logs');
+const { AccountImporter, handleDashboardAccountImport } = require('./src/account-importer');
 const { resolveModelConfiguration } = require('./src/antigravity-model-config');
 const { readSafeguards, evaluateSafeguards } = require('./src/anthropic-safeguards');
 const { isConversionError } = require('./src/conversion-errors');
@@ -153,8 +159,34 @@ const DASHBOARD_GEMINI_AUTH = new DashboardGeminiAuth({
   quotaManager: GEMINI_QUOTA_MANAGER, usageStore: USAGE_STORE,
   onAdded: () => invalidateModelCaches()
 });
+const UPDATE_SERVICE = new UpdateService({
+  configDir: CONFIG_DIR, gatewayVersion: GATEWAY_VERSION, apiKey: API_KEY,
+  dashboardAuths: [DASHBOARD_ACCOUNT_AUTH, DASHBOARD_GEMINI_AUTH]
+});
+UPDATE_SERVICE.startTimer();
 const MEDIA_STORE = new MediaStore({ directory: path.join(CONFIG_DIR, 'media'), ...localMediaOptions({ configDir: CONFIG_DIR }) });
 const SESSION_MANAGER = new SessionManager();
+const MODEL_STORE = new ModelStore({ configDir: CONFIG_DIR, envAliases: configuredAliases });
+UPSTREAMS.modelStore = MODEL_STORE;
+ACCOUNT_POOL.modelStore = MODEL_STORE;
+GEMINI_ACCOUNT_POOL.modelStore = MODEL_STORE;
+const CALL_LOG_STORE = new CallLogStore({ configDir: CONFIG_DIR });
+ACCOUNT_POOL.callLogStore = CALL_LOG_STORE;
+GEMINI_ACCOUNT_POOL.callLogStore = CALL_LOG_STORE;
+const ACCOUNT_IMPORTER = new AccountImporter({
+  configDir: CONFIG_DIR,
+  accountStore: ACCOUNT_STORE,
+  accountPool: ACCOUNT_POOL,
+  quotaManager: QUOTA_MANAGER,
+  geminiStore: GEMINI_ACCOUNT_STORE,
+  geminiPool: GEMINI_ACCOUNT_POOL,
+  geminiQuotaManager: GEMINI_QUOTA_MANAGER,
+  dashboardAccountAuth: DASHBOARD_ACCOUNT_AUTH,
+  dashboardGeminiAuth: DASHBOARD_GEMINI_AUTH,
+  agyPath: AGY_PATH,
+  onChanged: () => invalidateModelCaches()
+});
+UPDATE_SERVICE.dashboardAuths.push(ACCOUNT_IMPORTER);
 // Only search results/history need this persistent key. Reading configuration,
 // displaying models or handling ordinary inference must not create it.
 let serverSearchReceipts;
@@ -291,7 +323,7 @@ function invalidateModelCaches() {
 async function availableModels(force = false, signal) {
   signal?.throwIfAborted();
   const revision = modelSourceRevision();
-  if (!force && modelCache.revision === revision && Date.now() - modelCache.at < MODEL_CACHE_MS) return [...modelCache.models];
+  if (!force && modelCache.revision === revision && Date.now() - modelCache.at < MODEL_CACHE_MS) return MODEL_STORE.applyCatalog([...modelCache.models]);
   const forced = pendingModelQueries.get(`${revision}:force`);
   const existing = forced || (!force && pendingModelQueries.get(`${revision}:normal`));
   if (existing) return waitForShared(existing.promise, signal);
@@ -303,14 +335,19 @@ async function availableModels(force = false, signal) {
       const models = await UPSTREAMS.listModels(undefined, { force });
       if (revision !== modelSourceRevision()) return availableModels();
       if (flight.sequence === modelQuerySequence) modelCache = { at: Date.now(), models: [...models], error: null, revision };
-      return [...models];
+      return MODEL_STORE.applyCatalog([...models]);
     } catch (error) {
       if (revision !== modelSourceRevision()) return availableModels();
-      if (modelCache.revision !== revision || !modelCache.models.length) throw error;
+      if (modelCache.revision !== revision || !modelCache.models.length) {
+        // 本地模型管理：上游发现失败时仍可用本地自定义模型兜底。
+        const customOnly = MODEL_STORE.applyCatalog([]);
+        if (customOnly.length) return customOnly;
+        throw error;
+      }
       // Retain a real previous catalog on transient discovery failure, but do
       // not renew its TTL or keep models from a different account generation.
       modelCache.error = error;
-      return [...modelCache.models];
+      return MODEL_STORE.applyCatalog([...modelCache.models]);
     }
   }).finally(() => { if (pendingModelQueries.get(key) === flight) pendingModelQueries.delete(key); });
   pendingModelQueries.set(key, flight);
@@ -349,9 +386,7 @@ async function resolveModel(requested, { preferFast = false, identity } = {}) {
   // model without requiring a client override. Ordinary Sonnet requests and
   // other explicitly selected classifier models retain their own contracts.
   if (preferFast && requested === 'claude-sonnet-5') return UPSTREAMS.classifierModel(identity);
-  const aliases = configuredAliases();
-  const original = requested || DEFAULT_MODEL;
-  const mapped = Object.prototype.hasOwnProperty.call(aliases, original) ? aliases[original] : original;
+  const mapped = MODEL_STORE.resolveModelId(requested, DEFAULT_MODEL).effectiveModel;
   // Normal requests preserve the exact client model ID; aliases are opt-in.
   if (requested || !preferFast) {
     return mapped;
@@ -391,7 +426,8 @@ async function upstreamModelDiagnostic(error, model) {
 
 function codexModelInfo(slug, priority) {
   const provider = UPSTREAMS.providerFor(slug);
-  const upstream = UPSTREAMS.poolFor(slug).modelInfo(slug);
+  const resolvedSlug = MODEL_STORE.resolveModelId(slug).upstreamModel;
+  const upstream = UPSTREAMS.poolFor(slug).modelInfo(resolvedSlug);
   const mimeTypes = upstream?.supportedMimeTypes && typeof upstream.supportedMimeTypes === 'object'
     && !Array.isArray(upstream.supportedMimeTypes) ? structuredClone(upstream.supportedMimeTypes) : {};
   const mediaCapability = (field, prefix) => typeof upstream?.[field] === 'boolean' ? upstream[field]
@@ -400,13 +436,13 @@ function codexModelInfo(slug, priority) {
   const supportsVideo = mediaCapability('supportsVideo', 'video');
   const supportsAudio = mediaCapability('supportsAudio', 'audio');
   const thinking = provider === 'gemini' ? (upstream ? { requestedThinkingLevel: upstream.thinkingLevel } : null)
-    : resolveModelConfiguration(slug, upstream).thinkingConfig;
+    : resolveModelConfiguration(resolvedSlug, upstream).thinkingConfig;
   const effort = provider === 'gemini' ? upstream?.thinking || null : thinking?.thinkingLevel?.toLowerCase() || null;
   // Google Antigravity API currently reports 1,048,576 input tokens for Gemini 3.7/3.8
   // Flash. Keep that verified fallback even when a transient discovery request
   // fails; otherwise the client would compact a healthy 1M context at 200K.
   const contextWindow = upstream?.maxTokens
-    || (/^gemini-3\.[78]-flash(?:[.-]|$)/i.test(slug) ? 1048576 : 200000);
+    || (/^gemini-3\.[78]-flash(?:[.-]|$)/i.test(resolvedSlug) ? 1048576 : 200000);
   return {
     slug,
     display_name: upstream?.displayName || slug,
@@ -546,12 +582,12 @@ function displayModels(models) {
 
 function codexCatalogBody(models) {
   const ordered = displayModels(models);
-  const catalog = ordered.map((id, index) => codexModelInfo(id, index));
+  const catalog = ordered.map((id, index) => MODEL_STORE.applyModelInfo(id, codexModelInfo(id, index)));
   return {
     object: 'list',
     data: catalog.map((model) => ({ id: model.slug, object: 'model', created: 0, owned_by: model.upstream_provider === 'gemini' ? 'gemini' : 'antigravity',
       upstream_provider: model.upstream_provider, upstream_protocol: model.upstream_protocol,
-      display_name: model.display_name, input_modalities: model.input_modalities,
+      display_name: model.display_name, context_window: model.context_window, max_output_tokens: model.max_output_tokens, input_modalities: model.input_modalities,
       supports_images: model.supports_images, supports_video: model.supports_video, supports_audio: model.supports_audio,
       supported_mime_types: structuredClone(model.supported_mime_types),
       default_reasoning_level: model.default_reasoning_level, supported_reasoning_levels: model.supported_reasoning_levels,
@@ -720,7 +756,7 @@ function setCors(req, res) {
     res.setHeader('Vary', 'Origin');
   }
   res.setHeader('Access-Control-Allow-Headers', 'authorization, content-type, x-api-key, anthropic-version, anthropic-beta, x-session-id, session-id, session_id, x-session-affinity, x-claude-session-id, x-claude-code-session-id, x-codex-session-id, x-deepseek-harness-session-id, x-deepseek-harness-user-id, x-deepseek-harness-compact, x-client-session-id, conversation-id, x-conversation-id, x-thread-id, x-client-id, x-agent-id, x-client-name, parent-session-id, x-parent-session-id, x-affinity-id, x-routing-affinity-id, x-request-id');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PATCH, DELETE, OPTIONS');
   return true;
 }
 
@@ -872,25 +908,72 @@ async function runTurn(normalized, model, signal, { sessionId, routingKey, reque
     auxiliaryScope,
     ...(auxiliaryScope === 'no-client-tools' ? { bindRouting: false } : {})
   } : {};
+  const logTurn = !auxiliaryScope;
+  const completeTurn = (finalResult, acctId) => {
+    if (logTurn) {
+      CALL_LOG_STORE.markFirstByte();
+      CALL_LOG_STORE.finishSuccess({
+        status: 200,
+        accountId: acctId || finalResult?.accountId || '',
+        result: finalResult,
+        usage: finalResult?.usage
+      });
+    }
+    return finalResult;
+  };
   try {
-    const resolved = await MEDIA_STORE.resolveNormalized(normalized, { scope: mediaScope, signal });
+    if (logTurn) {
+      CALL_LOG_STORE.setModels({
+        requestedModel: normalized.model || model,
+        effectiveModel: model,
+        stream: Boolean(normalized.stream)
+      });
+      CALL_LOG_STORE.recordRequest(normalized);
+    }
+    const modelTurn = MODEL_STORE.prepareTurn(normalized, model);
+    taskScope.effectiveModel = modelTurn.effectiveModel;
+    const resolved = await MEDIA_STORE.resolveNormalized(modelTurn.normalized, { scope: mediaScope, signal });
     const pool = UPSTREAMS.poolFor(model);
+    if (logTurn) {
+      CALL_LOG_STORE.setModels({
+        requestedModel: normalized.model || model,
+        effectiveModel: modelTurn.effectiveModel,
+        upstreamModel: modelTurn.upstreamModel,
+        providerType: pool === GEMINI_ACCOUNT_POOL ? 'gemini' : 'cloudcode',
+        stream: Boolean(normalized.stream)
+      });
+      CALL_LOG_STORE.recordRequest(modelTurn.normalized);
+    }
     const searchCapability = pool === GEMINI_ACCOUNT_POOL ? { normalized: resolved, enabled: false } : prepareSearchCapability(resolved);
     const prepared = pool === GEMINI_ACCOUNT_POOL ? { normalized: resolved, imageToolInjected: false } : prepareNativeMultimodal(searchCapability.normalized);
     const finalize = raw => finalizeModelResultAsync(raw.serverSearchEvents?.length
       && (normalized.toolChoice === 'any' || normalized.toolChoice?.type === 'any')
-      ? { ...normalized, toolChoice: 'auto' } : normalized, raw, { signal });
-    const upstreamModel = model;
+      ? { ...modelTurn.normalized, toolChoice: 'auto' } : modelTurn.normalized, raw, { signal });
+    const upstreamModel = modelTurn.upstreamModel;
     const trace = identityTrace({ sessionId, routingKey, requestId, clientId, clientLabel });
     const onAccountSelected = ({ accountId, email, source, attempt }) => {
       gatewayLog(`[Antigravity Gateway] 路由账号=${email || accountId} source=${source} model=${upstreamModel} attempt=${attempt} ${trace}`);
     };
+    const trackedOnDelta = logTurn && typeof onDelta === 'function'
+      ? (delta) => {
+        if (delta != null && delta !== '') CALL_LOG_STORE.markFirstByte();
+        onDelta(delta);
+      }
+      : onDelta;
+    const rawThinkingDelta = normalized.includeThinking ? onThinkingDelta : undefined;
+    const trackedOnThinkingDelta = logTurn && typeof rawThinkingDelta === 'function'
+      ? (delta) => {
+        if (delta != null && delta !== '') CALL_LOG_STORE.markFirstByte();
+        rawThinkingDelta(delta);
+      }
+      : rawThinkingDelta;
     let raw = await pool.send(prepared.normalized, upstreamModel, {
-      signal, sessionId, routingKey, requestId, clientId, clientLabel, mediaScope, onDelta, onAccountSelected, reuseConversation, ...taskScope,
+      signal, sessionId, routingKey, requestId, clientId, clientLabel, mediaScope, onDelta: trackedOnDelta, onAccountSelected, reuseConversation, ...taskScope,
       ...(nativeCompaction ? { nativeCompaction } : {}),
       ...(nativeClientProfile ? { nativeClientProfile } : {}),
-      onThinkingDelta: normalized.includeThinking ? onThinkingDelta : undefined
+      onThinkingDelta: trackedOnThinkingDelta
     });
+    if (logTurn) CALL_LOG_STORE.markFirstByte();
     if (searchCapability.enabled) {
       let pending = prepared.normalized, searchUsage = null, searchRounds = 0, searchUsageKnown = true;
       const sources = [], serverSearchEvents = [];
@@ -1024,19 +1107,19 @@ async function runTurn(normalized, model, signal, { sessionId, routingKey, reque
         clientProjection: { source: prepared.normalized, images: [image], streamedPrefix: onDelta ? raw.streamedText || raw.text || '' : '' }
       });
       const final = await finalize(raw);
-      return { ...final, images: [image], usage: combinedUsage(initialUsage, generated.usage, raw.usage) };
+      return completeTurn({ ...final, images: [image], usage: combinedUsage(initialUsage, generated.usage, raw.usage) }, raw.accountId);
     }
     try {
-      return await finalize(raw);
+      return completeTurn(await finalize(raw), raw.accountId);
     } catch (error) {
       if (normalized.serverAutoReview) throw error;
       if (error.code === 'invalid_auto_mode_classifier_output') {
         raw = await pool.send(prepared.normalized, upstreamModel, { signal, sessionId, routingKey, requestId, clientId, clientLabel, mediaScope, onAccountSelected, reuseConversation, ...taskScope, repairInstruction: 'Return only the XML verdict required by the client contract. No prose or Markdown.' });
-        return await finalize(raw);
+        return completeTurn(await finalize(raw), raw.accountId);
       }
       if (error.code === 'invalid_structured_output') {
         raw = await pool.send(prepared.normalized, upstreamModel, { signal, sessionId, routingKey, requestId, clientId, clientLabel, mediaScope, onAccountSelected, reuseConversation, ...taskScope, repairInstruction: `Return only one valid JSON value conforming to this schema: ${JSON.stringify(normalized.structuredSchema)}` });
-        return await finalize(raw);
+        return completeTurn(await finalize(raw), raw.accountId);
       }
       throw error;
     }
@@ -1287,6 +1370,7 @@ function emitChatStream(res, body, { includeUsage = false } = {}) {
   const first = { role: 'assistant' };
   if (choice.message.content) first.content = choice.message.content;
   if (choice.message.reasoning_content) first.reasoning_content = choice.message.reasoning_content;
+  if (choice.message.reasoning_details) first.reasoning_details = choice.message.reasoning_details;
   if (choice.message.tool_calls) first.tool_calls = choice.message.tool_calls.map((call, index) => ({ index, ...call }));
   if (choice.message.function_call) first.function_call = choice.message.function_call;
   if (choice.message.images) first.images = choice.message.images;
@@ -1451,14 +1535,29 @@ function aspectRatioFromSize(size, fallback = '1:1') {
 async function generateImages(payload, req, signal, references = []) {
   const count = Math.max(1, Math.min(4, Number(payload.n) || 1));
   const prompt = String(payload.prompt || '').trim();
+  CALL_LOG_STORE.setModels({ requestedModel: String(payload.model || ''), providerType: 'cloudcode', stream: false });
+  CALL_LOG_STORE.recordRequest({ model: String(payload.model || ''), messages: [{ role: 'user', text: prompt, parts: references }] });
+  CALL_LOG_STORE.setModels({ requestedModel: String(payload.model || ''), providerType: 'cloudcode', stream: false });
+  CALL_LOG_STORE.recordRequest({ model: String(payload.model || ''), messages: [{ role: 'user', text: prompt, parts: references }] });
   if (!prompt) throw new GatewayError('生图请求缺少 prompt。', { code: 'image_prompt_missing', status: 400 });
   const requestedModel = payload.model ? await resolveModel(payload.model) : '';
-  const imageModel = await ACCOUNT_POOL.resolveImageModel(requestedModel, signal);
+  if (requestedModel) MODEL_STORE.assertEnabled(requestedModel);
+  const resolvedImageModel = requestedModel ? MODEL_STORE.resolveModelId(requestedModel).upstreamModel : '';
+  const imageModel = await ACCOUNT_POOL.resolveImageModel(resolvedImageModel, signal);
+  MODEL_STORE.assertEnabled(imageModel);
+  CALL_LOG_STORE.setModels({
+    requestedModel: String(payload.model || imageModel),
+    effectiveModel: requestedModel || imageModel,
+    upstreamModel: imageModel,
+    providerType: 'cloudcode',
+    stream: false
+  });
   const scope = clientScope(req);
   const identity = clientSessionIdentity(req, payload, { model: payload.model, messages: [{ role: 'user', text: prompt, parts: references }] });
   const trace = identityTrace(identity);
   const images = [];
   let accountId = '';
+  let imageUsage = null;
   for (let index = 0; index < count; index += 1) {
     const result = await ACCOUNT_POOL.generateImage({
       prompt,
@@ -1472,6 +1571,7 @@ async function generateImages(payload, req, signal, references = []) {
       }
     });
     accountId = result.accountId;
+    imageUsage = combinedUsage(imageUsage, result.usage);
     const saved = MEDIA_STORE.saveGeneratedImage(Buffer.from(result.data, 'base64'), {
       mediaType: result.mimeType,
       filename: `generated_${Date.now()}_${index + 1}.${imageFileExtension(result.mimeType)}`, purpose: 'generated', scope
@@ -1486,6 +1586,14 @@ async function generateImages(payload, req, signal, references = []) {
       url: artifactUrl(requestBaseUrl(req), saved.id)
     });
   }
+  CALL_LOG_STORE.markFirstByte();
+  CALL_LOG_STORE.finishSuccess({
+    status: 200,
+    accountId,
+    providerType: 'cloudcode',
+    usage: imageUsage,
+    responsePreview: { text: `[generated ${images.length} image(s)]`, thinking: '', toolCalls: [], finishReason: 'STOP' }
+  });
   return images;
 }
 
@@ -1555,12 +1663,20 @@ async function handleFileUpload(req, res) {
 
 async function handleServerSearchForward(prepared, payload, req, res, signal, safeguardContext) {
   const { normalized, query, contents, instructions, generationConfig, tool } = prepared;
+  CALL_LOG_STORE.setModels({
+    requestedModel: normalized.model || DEFAULT_MODEL,
+    effectiveModel: normalized.model || DEFAULT_MODEL,
+    providerType: 'cloudcode',
+    stream: Boolean(normalized.stream)
+  });
+  CALL_LOG_STORE.recordRequest(normalized);
   if (UPSTREAMS.providerFor(normalized.model || DEFAULT_MODEL) === 'gemini') {
     throw new GatewayError('Gemini 服务器搜索协议尚未完成适配，不能切换到其他上游执行。', { code: 'gemini_search_not_supported', status: 501 });
   }
   const scope = clientScope(req);
   const identity = clientSessionIdentity(req, payload, normalized, null);
   let body;
+  let searchAccountId = '', searchAccountEmail = '', searchUsage = null;
   if (prepared.blockedByBudget) {
     body = buildServerSearchErrorMessage({ model: normalized.model || DEFAULT_MODEL, query, tool, errorCode: 'max_uses_exceeded' });
   } else {
@@ -1570,11 +1686,17 @@ async function handleServerSearchForward(prepared, payload, req, res, signal, sa
       const result = await ACCOUNT_POOL.searchWeb({ query, contents, instructions, generationConfig }, {
         ...identity, signal, bindRouting: false,
         onAccountSelected: ({ accountId, email, source, model, attempt }) => {
+          searchAccountId = accountId || '';
+          searchAccountEmail = email || '';
+          CALL_LOG_STORE.setModels({ upstreamModel: model });
           gatewayLog(`[Antigravity Gateway] 搜索账号=${email || accountId} source=${source} model=${model} attempt=${attempt} ${identityTrace(identity)}`);
           if (!res.headersSent) res.setHeader('x-antigravity-model', model);
           if (normalized.stream) stopHeartbeat = beginSse(res);
         }
       });
+      searchAccountId = result.accountId || searchAccountId;
+      searchUsage = result.usage || null;
+      CALL_LOG_STORE.markFirstByte();
       if (result.searchUnavailable === true) {
         body = buildServerSearchErrorMessage({ model: result.model, query, tool, errorCode: 'unavailable',
           usage: result.usage, usageKnown: result.usageKnown, searchRequests: 1 });
@@ -1587,6 +1709,15 @@ async function handleServerSearchForward(prepared, payload, req, res, signal, sa
   }
   if (safeguardContext) body.safeguard_results = (await evaluateSafeguards({ context: safeguardContext,
     normalized, body, signal })).results;
+  CALL_LOG_STORE.markFirstByte();
+  CALL_LOG_STORE.finishSuccess({
+    status: 200,
+    accountId: searchAccountId,
+    accountEmail: searchAccountEmail,
+    providerType: 'cloudcode',
+    usage: searchUsage,
+    responsePreview: { text: JSON.stringify(body?.content || []).slice(0, 1000), thinking: '', toolCalls: [], finishReason: String(body?.stop_reason || 'end_turn') }
+  });
   if (normalized.stream) emitAnthropicStream(res, body);
   else sendJson(res, 200, body, { 'x-antigravity-model': body.model });
 }
@@ -1739,6 +1870,30 @@ async function handleResponses(payload, req, res, signal) {
   else sendJson(res, 200, body, { 'x-antigravity-model': model });
 }
 
+async function handleDashboardUpdate(req, res, route, service, sendJson) {
+  const headers = { 'Cache-Control': 'no-store' };
+  try {
+    if (req.method === 'GET' && route === '/dashboard/update/status') {
+      sendJson(res, 200, service.status(), headers);
+    } else if (req.method === 'POST' && route === '/dashboard/update/check') {
+      sendJson(res, 200, await service.check(), headers);
+    } else if (req.method === 'POST' && route === '/dashboard/update/settings') {
+      const body = await readJson(req);
+      sendJson(res, 200, service.updateSettings(body || {}), headers);
+    } else if (req.method === 'POST' && route === '/dashboard/update/run') {
+      const result = await service.run({ trigger: 'manual' });
+      sendJson(res, 200, result, headers);
+      if (result.updated) service.activateAndRestart();
+    } else {
+      sendJson(res, 405, { error: { type: 'method_not_allowed', message: '更新接口只支持列出的方法。' } }, headers);
+    }
+  } catch (error) {
+    sendJson(res, Number(error?.status) || 500, {
+      error: { type: 'update_failed', message: error?.message || '更新请求失败。' }
+    }, headers);
+  }
+}
+
 function dashboardAccountPool(requestUrl) {
   const providers = requestUrl.searchParams.getAll('provider');
   // Preserve the persisted discriminator accepted by existing dashboard links.
@@ -1766,7 +1921,7 @@ async function requestHandler(req, res) {
     res.end();
     return;
   }
-  if (route === '/dashboard' || route === '/dashboard/data' || route.startsWith('/dashboard/assets/') || route.startsWith('/dashboard/accounts/')) {
+  if (route === '/dashboard' || route === '/dashboard/data' || route === '/dashboard/models' || route.startsWith('/dashboard/models/') || route === '/dashboard/logs' || route.startsWith('/dashboard/logs/') || route.startsWith('/dashboard/update') || route.startsWith('/dashboard/assets/') || route.startsWith('/dashboard/accounts/')) {
     if (!DASHBOARD_ACCESS.allows(req.socket?.remoteAddress)) {
       sendJson(res, 403, { error: { type: 'dashboard_local_only', message: 'Token 看板仅允许从网关所在设备或 ANTIGRAVITY_GATEWAY_DASHBOARD_ALLOW 所列来源访问。' } });
       return;
@@ -1794,6 +1949,34 @@ async function requestHandler(req, res) {
     }
     if (await handleDashboardAccountAuth(req, res, route, DASHBOARD_ACCOUNT_AUTH, sendJson)) return;
     if (await handleDashboardAccountAuth(req, res, route, DASHBOARD_GEMINI_AUTH, sendJson)) return;
+    if (route.startsWith('/dashboard/update')) {
+      handleDashboardUpdate(req, res, route, UPDATE_SERVICE, sendJson);
+      return;
+    }
+    if (route === '/dashboard/models' || route.startsWith('/dashboard/models/')) {
+      await handleDashboardModels(req, res, route, {
+        modelStore: MODEL_STORE,
+        upstreams: UPSTREAMS,
+        accountPool: ACCOUNT_POOL,
+        geminiPool: GEMINI_ACCOUNT_POOL,
+        quotaManager: QUOTA_MANAGER,
+        geminiQuotaManager: GEMINI_QUOTA_MANAGER,
+        usageStore: USAGE_STORE,
+        callLogStore: CALL_LOG_STORE,
+        envAliases: configuredAliases,
+        defaultModel: DEFAULT_MODEL,
+        onCacheInvalidate: () => invalidateModelCaches()
+      }, sendJson);
+      return;
+    }
+    if (route === '/dashboard/logs' || route.startsWith('/dashboard/logs/')) {
+      await handleDashboardLogs(req, res, route, { callLogStore: CALL_LOG_STORE }, sendJson);
+      return;
+    }
+    if (route === '/dashboard/accounts/import' || route.startsWith('/dashboard/accounts/import/')) {
+      await handleDashboardAccountImport(req, res, route, ACCOUNT_IMPORTER, sendJson);
+      return;
+    }
     const accountRecheckMatch = route.match(/^\/dashboard\/accounts\/([^/]+)\/recheck$/);
     const accountDeleteMatch = route.match(/^\/dashboard\/accounts\/([^/]+)$/);
     if (req.method === 'POST' && accountRecheckMatch) {
@@ -1820,6 +2003,104 @@ async function requestHandler(req, res) {
       } catch (error) {
         sendJson(res, Number(error?.status) || 500, {
           error: { type: error?.code || 'account_delete_failed', message: error?.message || '账号删除失败。' }
+        }, { 'Cache-Control': 'no-store' });
+      }
+      return;
+    }
+    const accountEnabledMatch = route.match(/^\/dashboard\/accounts\/([^/]+)\/enabled$/);
+    if (req.method === 'POST' && accountEnabledMatch) {
+      try {
+        const accountId = decodeURIComponent(accountEnabledMatch[1]);
+        const pool = dashboardAccountPool(requestUrl, accountId);
+        const body = await readJson(req);
+        if (typeof body?.enabled !== 'boolean') throw new GatewayError('enabled 必须是布尔值。', { code: 'account_enabled_invalid', status: 400 });
+        if (!pool.store.list().some((account) => account.id === accountId)) throw new GatewayError('账号不存在或已被删除。', { code: 'account_not_found', status: 404 });
+        pool.store.update(accountId, { enabled: body.enabled });
+        pool.reload();
+        const status = pool.status().find((item) => item.id === accountId) || { id: accountId, enabled: body.enabled };
+        sendJson(res, 200, status, { 'Cache-Control': 'no-store' });
+      } catch (error) {
+        const routeStatus = Number(error?.status);
+        sendJson(res, Number.isInteger(routeStatus) && routeStatus >= 400 && routeStatus <= 599 ? routeStatus : 500, {
+          error: { type: error?.code || 'account_enabled_failed', message: error?.message || '账号启停失败。' }
+        }, { 'Cache-Control': 'no-store' });
+      }
+      return;
+    }    if (req.method === 'POST' && route === '/dashboard/accounts/refresh-quota') {
+      try {
+        const pools = [
+          { pool: ACCOUNT_POOL, manager: QUOTA_MANAGER, providerType: 'cloudcode' },
+          { pool: GEMINI_ACCOUNT_POOL, manager: GEMINI_QUOTA_MANAGER, providerType: 'gemini' }
+        ];
+        let totalEnabled = 0;
+        let skippedDisabled = 0;
+        let skippedUnhealthy = 0;
+        const tasks = [];
+        for (const { pool, manager, providerType } of pools) {
+          for (const entry of pool.entries.values()) {
+            if (entry.account.enabled === false) {
+              skippedDisabled += 1;
+              continue;
+            }
+            totalEnabled += 1;
+            const uninitializedGemini = providerType === 'gemini'
+              && entry.account.providerMetadata?.initialization
+              && !entry.account.providerMetadata.initialization.complete;
+            if (uninitializedGemini || !pool.isAccountHealthy(entry)) {
+              skippedUnhealthy += 1;
+              continue;
+            }
+            tasks.push(
+              Promise.resolve()
+                .then(() => manager.refreshAccount(entry.account.id, { force: true, summaryOnly: false }))
+                .then((snapshot) => ({ accountId: entry.account.id, email: entry.account.email, providerType, ok: Boolean(snapshot) }))
+                .catch((err) => ({ accountId: entry.account.id, email: entry.account.email, providerType, ok: false, message: String(err?.message || '额度刷新失败') }))
+            );
+          }
+        }
+        const results = await Promise.all(tasks);
+        const refreshed = results.filter((r) => r.ok).length;
+        const failedItems = results.filter((r) => !r.ok);
+        sendJson(res, 200, {
+          totalEnabled,
+          refreshed,
+          skippedDisabled,
+          skippedUnhealthy,
+          failed: failedItems.length,
+          errors: failedItems.map(({ accountId, email, providerType, message }) => ({ accountId, email, providerType, message }))
+        }, { 'Cache-Control': 'no-store' });
+      } catch (error) {
+        const routeStatus = Number(error?.status);
+        sendJson(res, Number.isInteger(routeStatus) && routeStatus >= 400 && routeStatus <= 599 ? routeStatus : 500, {
+          error: { type: error?.code || 'quota_refresh_failed', message: error?.message || '批量刷新额度失败。' }
+        }, { 'Cache-Control': 'no-store' });
+      }
+      return;
+    }
+    const accountRefreshQuotaMatch = route.match(/^\/dashboard\/accounts\/([^/]+)\/refresh-quota$/);
+    if (req.method === 'POST' && accountRefreshQuotaMatch) {
+      try {
+        const accountId = decodeURIComponent(accountRefreshQuotaMatch[1]);
+        const pool = dashboardAccountPool(requestUrl, accountId);
+        const manager = pool === GEMINI_ACCOUNT_POOL ? GEMINI_QUOTA_MANAGER : QUOTA_MANAGER;
+        const providerType = pool === GEMINI_ACCOUNT_POOL ? 'gemini' : 'cloudcode';
+        const entry = pool.entries.get(accountId);
+        if (!entry) throw new GatewayError('账号不存在或已被删除。', { code: 'account_not_found', status: 404 });
+        if (entry.account.enabled === false) {
+          throw new GatewayError('账号当前处于停用状态，请先开启账号后再刷新额度。', { code: 'account_disabled', status: 409 });
+        }
+        if (providerType === 'gemini' && entry.account.providerMetadata?.initialization && !entry.account.providerMetadata.initialization.complete) {
+          throw new GatewayError('Gemini 账号尚未完成初始化，请先点击继续初始化。', { code: 'gemini_initialization_required', status: 409 });
+        }
+        if (!pool.isAccountHealthy(entry)) {
+          throw new GatewayError('账号当前处于异常隔离状态，请先点击「重新检测」恢复后再刷新额度。', { code: 'account_unhealthy', status: 409 });
+        }
+        const quota = await manager.refreshAccount(accountId, { force: true, summaryOnly: false });
+        sendJson(res, 200, { accountId, providerType, quota }, { 'Cache-Control': 'no-store' });
+      } catch (error) {
+        const routeStatus = Number(error?.status);
+        sendJson(res, Number.isInteger(routeStatus) && routeStatus >= 400 && routeStatus <= 599 ? routeStatus : 502, {
+          error: { type: error?.code || 'account_quota_refresh_failed', message: error?.message || '账号额度刷新失败。' }
         }, { 'Cache-Control': 'no-store' });
       }
       return;
@@ -1953,18 +2234,54 @@ async function requestHandler(req, res) {
       sendJson(res, 200, { id: fileMatch[1], object: 'file', deleted: true });
       return;
     }
-    if (req.method === 'POST' && route === '/v1/images/edits') return await handleImageEdit(req, res, controller.signal);
+    const runLoggedCall = (callProtocol, extraFields, fn) => CALL_LOG_STORE.runWithContext({
+      id: String(res.getHeader('x-request-id') || ''),
+      source: 'client',
+      route,
+      protocol: callProtocol,
+      ip: req.socket?.remoteAddress || '',
+      clientLabel: String(req.headers['user-agent'] || '').slice(0, 120),
+      ...extraFields
+    }, async () => {
+      try {
+        return await fn();
+      } catch (rawErr) {
+        const mapped = mapAgyError(rawErr);
+        CALL_LOG_STORE.finishError(mapped, {
+          status: timedOut ? 504 : (controller.signal.aborted ? 499 : mapped.status || 500)
+        });
+        throw mapped;
+      }
+    });
+    if (req.method === 'POST' && route === '/v1/images/edits') {
+      return await runLoggedCall('openai-images', { providerType: 'cloudcode' }, () => handleImageEdit(req, res, controller.signal));
+    }
     if (req.method === 'POST' && route === '/v1/messages/count_tokens') {
       const payload = await readJson(req);
       const text = JSON.stringify(payload.system || '') + JSON.stringify(payload.messages || []) + JSON.stringify(payload.tools || []);
       sendJson(res, 200, { input_tokens: Math.max(1, Math.ceil(text.length / 4)) }, { 'x-token-count-estimated': 'true' });
       return;
     }
+    const callProtocolMap = {
+      '/v1/images/generations': 'openai-images',
+      '/v1/messages': 'anthropic',
+      '/v1/chat/completions': 'openai-chat',
+      '/v1/responses': 'openai-responses'
+    };
+    if (req.method === 'POST' && Object.prototype.hasOwnProperty.call(callProtocolMap, route)) {
+      return await runLoggedCall(callProtocolMap[route], {}, async () => {
+        const payload = await readJson(req);
+        CALL_LOG_STORE.setModels({
+          requestedModel: typeof payload?.model === 'string' ? payload.model : '',
+          stream: Boolean(payload?.stream)
+        });
+        if (route === '/v1/images/generations') return await handleImageGeneration(payload, req, res, controller.signal);
+        if (route === '/v1/messages') return await handleAnthropic(payload, req, res, controller.signal);
+        if (route === '/v1/chat/completions') return await handleChat(payload, req, res, controller.signal);
+        return await handleResponses(payload, req, res, controller.signal);
+      });
+    }
     const payload = await readJson(req);
-    if (req.method === 'POST' && route === '/v1/images/generations') return await handleImageGeneration(payload, req, res, controller.signal);
-    if (req.method === 'POST' && route === '/v1/messages') return await handleAnthropic(payload, req, res, controller.signal);
-    if (req.method === 'POST' && route === '/v1/chat/completions') return await handleChat(payload, req, res, controller.signal);
-    if (req.method === 'POST' && route === '/v1/responses') return await handleResponses(payload, req, res, controller.signal);
 
     throw new GatewayError(`接口不存在: ${route}`, { code: 'not_found', status: 404 });
   } catch (rawError) {
@@ -2077,6 +2394,7 @@ if (require.main === module) {
       GEMINI_QUOTA_MANAGER.stop();
       await DASHBOARD_ACCOUNT_AUTH.stop();
       await DASHBOARD_GEMINI_AUTH.stop();
+      await ACCOUNT_IMPORTER.stop();
       await new Promise((resolve) => server.close(resolve));
       await drainTransactions();
       await QUOTA_MANAGER.drain();

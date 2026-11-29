@@ -1,0 +1,2476 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Antigravity Gateway · 模型与账号映射中心</title>
+  <style>
+    :root {
+      --page: #f1f1ef;
+      --panel: #f8f8f6;
+      --panel-strong: #ffffff;
+      --surface: #ececea;
+      --surface-2: #dededb;
+      --ink: #20201f;
+      --ink-soft: #2e2e2c;
+      --text: #20201f;
+      --text-soft: #52524e;
+      --muted: #73736e;
+      --line: rgba(24, 24, 23, .09);
+      --line-strong: rgba(24, 24, 23, .16);
+      --success: #2f6b4f;
+      --success-bg: #e6f2ec;
+      --warning: #9a6700;
+      --warning-bg: #f9f0dc;
+      --danger: #b43b34;
+      --danger-bg: #faeae8;
+      --focus: #52524e;
+      --radius: 20px;
+      --shadow: 0 20px 56px rgba(24, 24, 23, .16);
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--page);
+      color: var(--text);
+      color-scheme: light;
+      font: 13px/1.45 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    button, select, input, textarea { font: inherit; color: inherit; }
+    button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, a.button:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+    [hidden] { display: none !important; }
+
+    .shell {
+      width: min(100%, 1360px);
+      margin: 0 auto;
+      padding: 34px 36px 32px;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      flex: 0 0 auto;
+      border-radius: 11px;
+      background: var(--ink);
+      color: var(--panel-strong);
+      font-size: 17px;
+      font-weight: 800;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 650;
+      letter-spacing: -.025em;
+    }
+    .brand p {
+      margin: 2px 0 0;
+      color: var(--muted);
+      font-size: 11px;
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .button, .select, .input {
+      min-height: 36px;
+      padding: 7px 13px;
+      border: 1px solid var(--line-strong);
+      border-radius: 18px;
+      background: var(--panel-strong);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 500;
+      text-decoration: none;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    button.button, .select { cursor: pointer; }
+    .button:hover:not(:disabled), a.button:hover {
+      background: var(--surface);
+      border-color: var(--line-strong);
+    }
+    .button:active:not(:disabled) { transform: translateY(1px); }
+    .button:disabled { opacity: .52; cursor: not-allowed; }
+    .button.primary {
+      border-color: var(--ink);
+      background: var(--ink);
+      color: var(--panel-strong);
+    }
+    .button.primary:hover:not(:disabled) {
+      background: var(--ink-soft);
+    }
+    .live {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .live::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--success);
+      box-shadow: 0 0 0 3px rgba(47, 107, 79, .15);
+    }
+
+    .banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      padding: 11px 16px;
+      border-radius: 14px;
+      font-size: 12px;
+    }
+    .banner.show { display: flex; }
+    .banner.error {
+      border: 1px solid rgba(180, 59, 52, .28);
+      background: var(--danger-bg);
+      color: #7d2823;
+    }
+    .banner.warn {
+      border: 1px solid rgba(154, 103, 0, .25);
+      background: var(--warning-bg);
+      color: #6e4a00;
+    }
+
+    .toolbar-panel {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+      padding: 12px 16px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--panel);
+    }
+    .segmented {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 18px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+    }
+    .segmented button {
+      min-height: 32px;
+      padding: 6px 14px;
+      border: 0;
+      border-radius: 15px;
+      background: transparent;
+      color: var(--text-soft);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .segmented button:hover { color: var(--text); }
+    .segmented button.active {
+      background: var(--panel-strong);
+      color: var(--ink);
+      font-weight: 650;
+      box-shadow: 0 1px 3px rgba(24, 24, 23, .08);
+    }
+    .filter-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      min-width: 260px;
+    }
+    .search-input {
+      min-width: 240px;
+      flex: 1;
+      max-width: 360px;
+      padding-inline: 14px;
+      background: var(--panel-strong);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .stat-slab {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 14px 16px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--panel);
+    }
+    .stat-slab span {
+      color: var(--text-soft);
+      font-size: 11px;
+    }
+    .stat-slab strong {
+      font-size: 24px;
+      font-weight: 650;
+      line-height: 1.1;
+      letter-spacing: -.03em;
+      font-variant-numeric: tabular-nums;
+    }
+    .stat-slab small {
+      color: var(--muted);
+      font-size: 11px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .card {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--panel);
+      overflow: hidden;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 15px 20px;
+      border-bottom: 1px solid var(--line);
+    }
+    .card-head h2 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 650;
+    }
+    .card-head p {
+      margin: 2px 0 0;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .models-list {
+      display: grid;
+      gap: 10px;
+      padding: 14px;
+    }
+    .model-row-card {
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      background: var(--panel-strong);
+      padding: 13px 16px;
+      transition: border-color .15s ease;
+    }
+    .model-row-card:hover { border-color: var(--line-strong); }
+    .model-row-card.is-disabled { opacity: .66; background: #fafaf8; }
+    .model-row-grid {
+      display: grid;
+      grid-template-columns: minmax(220px, 1.55fr) 104px minmax(145px, .95fr) minmax(130px, .95fr) minmax(210px, 1.35fr) auto;
+      gap: 12px;
+      align-items: center;
+    }
+    .model-col-label {
+      display: none;
+      font-size: 10px;
+      color: var(--muted);
+      margin-bottom: 3px;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+    }
+    .model-title-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .model-title-line b {
+      font-size: 13px;
+      font-weight: 650;
+      color: var(--ink);
+      overflow-wrap: anywhere;
+    }
+    .model-id-code {
+      display: inline-block;
+      margin-top: 2px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      color: var(--text-soft);
+      overflow-wrap: anywhere;
+    }
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 5px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--text-soft);
+      font-size: 10px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .badge.custom { background: #e6ebf5; color: #264373; }
+    .badge.override { background: var(--warning-bg); color: var(--warning); }
+    .badge.ok { background: var(--success-bg); color: var(--success); }
+    .badge.warn { background: var(--warning-bg); color: var(--warning); }
+    .badge.danger { background: var(--danger-bg); color: var(--danger); }
+    .badge.source-cloudcode { background: #eaeae6; color: var(--ink); }
+    .badge.source-gemini { background: #e5efe9; color: var(--success); }
+
+    .model-note {
+      margin-top: 5px;
+      color: var(--muted);
+      font-size: 11px;
+      overflow-wrap: anywhere;
+    }
+    .limits-box {
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+    }
+    .limits-box div + div {
+      margin-top: 2px;
+      color: var(--muted);
+    }
+    .alias-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .alias-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--ink);
+      color: var(--panel-strong);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10px;
+      max-width: 160px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .alias-pill.env {
+      background: transparent;
+      color: var(--text-soft);
+      border: 1px dashed var(--line-strong);
+    }
+
+    .supporters-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 5px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .supporter-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .acc-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      font-size: 10px;
+      color: var(--text-soft);
+      font-variant-numeric: tabular-nums;
+    }
+    .acc-chip.ineligible { opacity: .55; }
+    .dot {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex: 0 0 auto;
+    }
+    .dot.ok { background: var(--success); }
+    .dot.warn { background: var(--warning); }
+    .dot.bad { background: var(--danger); }
+
+    .row-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .btn-xs {
+      min-height: 28px;
+      padding: 4px 10px;
+      border: 1px solid var(--line-strong);
+      border-radius: 14px;
+      background: transparent;
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .btn-xs:hover:not(:disabled) { background: var(--surface); }
+    .btn-xs:disabled { opacity: .5; cursor: wait; }
+    .btn-xs.danger {
+      border-color: rgba(180, 59, 52, .28);
+      color: var(--danger);
+    }
+    .btn-xs.danger:hover:not(:disabled) {
+      background: var(--danger-bg);
+    }
+    .btn-link {
+      border: 0;
+      padding: 0;
+      background: transparent;
+      color: var(--text-soft);
+      font-size: 11px;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+    .btn-link:hover { color: var(--ink); }
+
+    .account-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      font-size: 11px;
+      color: var(--text-soft);
+      position: relative;
+      user-select: none;
+      white-space: nowrap;
+    }
+    .account-toggle input {
+      position: absolute;
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    .account-toggle i {
+      width: 30px;
+      height: 17px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      position: relative;
+      transition: background .16s ease;
+      flex: 0 0 auto;
+    }
+    .account-toggle i::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform .16s ease;
+    }
+    .account-toggle input:checked + i { background: var(--success); }
+    .account-toggle input:checked + i::after { transform: translateX(13px); }
+    .account-toggle input:focus-visible + i {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    .quick-test-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 10px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 11px;
+      overflow-wrap: anywhere;
+    }
+    .quick-test-bar.loading {
+      background: var(--surface);
+      color: var(--text-soft);
+    }
+    .quick-test-bar.ok {
+      background: var(--success-bg);
+      color: #1d4935;
+      border: 1px solid rgba(47, 107, 79, .2);
+    }
+    .quick-test-bar.fail {
+      background: var(--danger-bg);
+      color: #7d2823;
+      border: 1px solid rgba(180, 59, 52, .22);
+    }
+
+    .expanded-accounts {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--line);
+      display: grid;
+      gap: 7px;
+    }
+    .expanded-account-row {
+      display: grid;
+      grid-template-columns: minmax(180px, 1.3fr) minmax(170px, 1.2fr) minmax(120px, .9fr) auto;
+      gap: 10px;
+      align-items: center;
+      padding: 8px 11px;
+      border-radius: 10px;
+      background: var(--panel);
+      font-size: 11px;
+    }
+    .quota-inline {
+      display: grid;
+      grid-template-columns: minmax(64px, 1fr) 44px;
+      gap: 8px;
+      align-items: center;
+    }
+    .quota {
+      height: 6px;
+      border-radius: 6px;
+      overflow: hidden;
+      background: var(--surface-2);
+    }
+    .quota i {
+      display: block;
+      height: 100%;
+      border-radius: inherit;
+      background: var(--ink);
+    }
+    .quota.low i { background: var(--warning); }
+    .quota.empty-bar i { width: 0 !important; }
+    .quota-sub {
+      color: var(--muted);
+      font-size: 10px;
+      margin-top: 2px;
+    }
+
+    /* Account Models View (Perspective 2) */
+    .account-view-layout {
+      display: grid;
+      grid-template-columns: 300px minmax(0, 1fr);
+      gap: 14px;
+      align-items: start;
+    }
+    .account-rail {
+      display: grid;
+      gap: 8px;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--panel);
+    }
+    .account-rail-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 4px 6px;
+      font-size: 12px;
+      font-weight: 650;
+      color: var(--text-soft);
+    }
+    .account-select-card {
+      width: 100%;
+      text-align: left;
+      padding: 11px 12px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--panel-strong);
+      cursor: pointer;
+      transition: border-color .15s ease, background .15s ease;
+    }
+    .account-select-card:hover { border-color: var(--line-strong); }
+    .account-select-card.active {
+      border-color: var(--ink);
+      box-shadow: inset 0 0 0 1px var(--ink);
+    }
+    .account-select-card.is-disabled { opacity: .6; }
+    .account-select-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .account-select-top b {
+      font-size: 12px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .account-select-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .account-detail-list {
+      display: grid;
+      gap: 8px;
+      padding: 14px;
+    }
+    .account-model-row {
+      padding: 11px 14px;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: var(--panel-strong);
+    }
+    .account-model-row.is-blocked { opacity: .66; background: #fafaf8; }
+    .account-model-grid {
+      display: grid;
+      grid-template-columns: minmax(200px, 1.4fr) minmax(170px, 1.1fr) minmax(120px, .9fr) auto;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .empty {
+      min-height: 150px;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .footer {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-top: 18px;
+      padding: 4px 2px;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    /* Dialogs */
+    .modal-dialog {
+      width: min(660px, calc(100vw - 28px));
+      max-height: calc(100dvh - 28px);
+      padding: 0;
+      border: 1px solid var(--line-strong);
+      border-radius: 22px;
+      background: var(--panel-strong);
+      color: var(--text);
+      box-shadow: var(--shadow);
+      overflow: auto;
+    }
+    .modal-dialog::backdrop {
+      background: rgba(24, 24, 23, .56);
+      backdrop-filter: blur(4px);
+    }
+    .dialog-inner {
+      padding: 20px 22px 22px;
+    }
+    .dialog-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+    .dialog-head h2 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 650;
+    }
+    .dialog-head p {
+      margin: 3px 0 0;
+      color: var(--muted);
+      font-size: 11px;
+    }
+    .dialog-close {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1px solid var(--line-strong);
+      background: var(--panel);
+      cursor: pointer;
+      font-size: 16px;
+      line-height: 1;
+      display: grid;
+      place-items: center;
+    }
+    .dialog-close:hover { background: var(--surface); }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .form-field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .form-field.full { grid-column: 1 / -1; }
+    .form-field label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-soft);
+    }
+    .form-field input, .form-field select, .form-field textarea {
+      width: 100%;
+      min-height: 36px;
+      padding: 8px 11px;
+      border: 1px solid var(--line-strong);
+      border-radius: 11px;
+      background: var(--panel);
+      font-size: 12px;
+    }
+    .form-field textarea {
+      min-height: 68px;
+      resize: vertical;
+      font-family: inherit;
+    }
+    .field-hint {
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .field-hint.warn { color: var(--danger); font-weight: 600; }
+    .account-check-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      max-height: 168px;
+      overflow: auto;
+      padding: 8px;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      background: var(--panel);
+    }
+    .account-check-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 7px;
+      border-radius: 8px;
+      background: var(--panel-strong);
+      border: 1px solid var(--line);
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .account-check-item span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .dialog-error {
+      margin-top: 12px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(180, 59, 52, .28);
+      background: var(--danger-bg);
+      color: #7d2823;
+      font-size: 12px;
+    }
+    .dialog-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+    }
+    .dialog-actions-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: auto;
+    }
+
+    .test-result-box {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--panel);
+    }
+    .test-metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      margin-top: 8px;
+      font-size: 11px;
+      color: var(--text-soft);
+      font-variant-numeric: tabular-nums;
+    }
+    .test-output {
+      margin: 10px 0 0;
+      padding: 10px 12px;
+      max-height: 220px;
+      overflow: auto;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--panel-strong);
+      font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .test-thinking {
+      margin-top: 8px;
+      font-size: 11px;
+      color: var(--text-soft);
+    }
+    .test-thinking summary {
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    .toast {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      z-index: 120;
+      max-width: min(420px, calc(100vw - 36px));
+      padding: 11px 16px;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: var(--ink);
+      color: var(--panel-strong);
+      box-shadow: 0 16px 38px rgba(24, 24, 23, .2);
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity .18s ease, transform .18s ease;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 1120px) {
+      .shell { padding: 24px 18px; }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .model-row-grid {
+        grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+        gap: 10px;
+      }
+      .model-col-label { display: block; }
+      .row-actions { grid-column: 1 / -1; justify-content: flex-start; padding-top: 6px; border-top: 1px solid var(--line); }
+      .expanded-account-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+      .account-view-layout { grid-template-columns: minmax(0, 1fr); }
+      .account-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .account-rail-head { grid-column: 1 / -1; }
+    }
+    @media (max-width: 720px) {
+      .shell { padding: 14px 12px 22px; }
+      .kpi-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+      .model-row-grid, .expanded-account-row, .account-model-grid, .form-grid, .account-check-list, .account-rail {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .filter-group { justify-content: stretch; }
+      .search-input { max-width: none; width: 100%; }
+    }
+  </style>
+</head>
+<body>
+<main class="shell">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">M</div>
+      <div>
+        <h1>模型与账号映射中心</h1>
+        <p id="subtitle">Antigravity Gateway · 正在读取模型与账号目录…</p>
+      </div>
+    </div>
+    <div class="controls">
+      <a class="button" href="/dashboard">← 返回 Token 看板</a>
+      <a class="button" href="/dashboard/logs">调用日志</a>
+      <button class="button" id="discoverBtn" type="button"><span class="live">重新发现目录</span></button>
+      <button class="button primary" id="addCustomModel" type="button">+ 新增自定义模型</button>
+      <button class="button" id="exportCodexBtn" type="button" title="导出当前启用模型的 /v1/models (Codex) 兼容 JSON">导出 Codex JSON</button>
+      <button class="button" id="exportClaudeBtn" type="button" title="导出当前启用模型的 Claude Code 配置 JSON">导出 Claude JSON</button>
+    </div>
+  </header>
+
+  <div class="banner error" id="errorBanner" role="alert">
+    <span id="errorText"></span>
+    <button class="btn-xs" id="retryLoadBtn" type="button">重试</button>
+  </div>
+
+  <div class="banner warn" id="staleBanner">
+    <span>部分健康账号尚未完成最新模型目录探测，展示结果可能不完整。</span>
+    <button class="btn-xs" id="staleDiscoverBtn" type="button">立即探测</button>
+  </div>
+
+  <section class="toolbar-panel" aria-label="视角切换与筛选">
+    <div class="segmented" id="viewSwitch" role="tablist" aria-label="展示视角">
+      <button type="button" data-view="models" class="active" role="tab" aria-selected="true">按模型汇总</button>
+      <button type="button" data-view="accounts" role="tab" aria-selected="false">按账号查看</button>
+    </div>
+    <div class="filter-group">
+      <input class="input search-input" id="searchInput" type="search" placeholder="搜索模型 ID / 显示名 / 别名 / 备注…" aria-label="搜索模型">
+      <select class="select" id="sourceFilter" aria-label="来源筛选">
+        <option value="all">全部来源</option>
+        <option value="cloudcode">Cloud Code (Antigravity)</option>
+        <option value="gemini">Gemini App</option>
+      </select>
+      <select class="select" id="stateFilter" aria-label="状态筛选">
+        <option value="all">全部状态</option>
+        <option value="enabled">仅已启用</option>
+        <option value="disabled">仅已停用</option>
+      </select>
+    </div>
+  </section>
+
+  <!-- 视角 1：按模型汇总 -->
+  <section id="modelsTable" aria-label="按模型汇总视图">
+    <div class="kpi-grid" id="modelsKpiGrid">
+      <div class="stat-slab"><span>可用模型数</span><strong id="kpiEnabledModels">--</strong><small id="kpiEnabledModelsSub">正在加载…</small></div>
+      <div class="stat-slab"><span>支持账号覆盖</span><strong id="kpiEligibleAccounts">--</strong><small id="kpiEligibleAccountsSub">正在加载…</small></div>
+      <div class="stat-slab"><span>已配置别名数</span><strong id="kpiAliases">--</strong><small id="kpiAliasesSub">正在加载…</small></div>
+      <div class="stat-slab"><span>已停用模型数</span><strong id="kpiDisabledModels">--</strong><small id="kpiDisabledModelsSub">正在加载…</small></div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2>全局模型目录与账号调度映射</h2>
+          <p id="modelsTableSummary">展示上游自动发现模型与手动新增自定义模型，支持全局启停、单账号屏蔽与连通性实测</p>
+        </div>
+      </div>
+      <div class="models-list" id="modelsListBody">
+        <div class="empty">正在读取模型目录…</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 视角 2：按账号查看 -->
+  <section id="accountModelsView" aria-label="按账号查看视图" hidden>
+    <div class="account-view-layout">
+      <aside class="account-rail" id="accountSelectorList" aria-label="账号列表">
+        <div class="empty">正在读取账号池…</div>
+      </aside>
+      <div class="card">
+        <div class="card-head" id="selectedAccountHead">
+          <div>
+            <h2 id="selectedAccountTitle">选择左侧账号查看可用模型</h2>
+            <p id="selectedAccountSub">可按账号查看单模型剩余额度、冷却时间，并单独控制某模型在此账号的启停</p>
+          </div>
+          <div class="controls" id="selectedAccountActions"></div>
+        </div>
+        <div class="account-detail-list" id="selectedAccountModelsBody">
+          <div class="empty">请选择一个账号</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <span id="freshness">数据更新时间：--</span>
+    <span>模型持久化配置存储于 /data/models-config.json · 测试调用自动隔离会话黏性</span>
+  </footer>
+</main>
+
+<!-- 编辑 / 新增自定义模型弹窗 -->
+<dialog class="modal-dialog" id="editModelDialog" aria-labelledby="editDialogTitle">
+  <form class="dialog-inner" id="editModelForm" method="dialog" novalidate>
+    <div class="dialog-head">
+      <div>
+        <h2 id="editDialogTitle">编辑模型配置</h2>
+        <p id="editDialogSub">修改后立即落盘 /data/models-config.json 并刷新 /v1/models 缓存</p>
+      </div>
+      <button class="dialog-close" id="editDialogClose" type="button" aria-label="关闭">×</button>
+    </div>
+
+    <div class="form-grid" id="customModelFields" hidden>
+      <div class="form-field">
+        <label for="editCustomId">自定义模型 ID *</label>
+        <input id="editCustomId" type="text" maxlength="128" placeholder="例如：claude-sonnet-creative">
+        <span class="field-hint">仅允许字母、数字及 ._:-，客户端请求时直接使用此 ID</span>
+      </div>
+      <div class="form-field">
+        <label for="editProviderType">提供商账号池 *</label>
+        <select id="editProviderType">
+          <option value="cloudcode">Cloud Code (Google Antigravity)</option>
+          <option value="gemini">Gemini App (Google Gemini)</option>
+        </select>
+      </div>
+      <div class="form-field full">
+        <label for="editTargetModel">映射目标上游模型（可选）</label>
+        <input id="editTargetModel" type="text" maxlength="128" list="targetModelSuggestions" placeholder="留空表示直通请求同名上游模型 ID；或选择已有模型做预设封装">
+        <datalist id="targetModelSuggestions"></datalist>
+      </div>
+    </div>
+
+    <div class="form-grid" style="margin-top: 10px;">
+      <div class="form-field full">
+        <label class="account-toggle">
+          <input id="editEnabled" type="checkbox" checked>
+          <i></i>
+          <span id="editEnabledLabel">全局启用此模型（在 /v1/models 暴露并允许客户端调用）</span>
+        </label>
+      </div>
+
+      <div class="form-field full">
+        <label for="editDisplayName">显示名称（Display Name）</label>
+        <input id="editDisplayName" type="text" maxlength="100" placeholder="留空使用上游默认显示名">
+      </div>
+
+      <div class="form-field">
+        <label for="editContextWindow">上下文窗口上限（Context Window）</label>
+        <input id="editContextWindow" type="number" min="1024" max="10000000" step="1" placeholder="上游默认">
+      </div>
+
+      <div class="form-field">
+        <label for="editMaxOutputTokens">最大输出上限（Max Output Tokens）</label>
+        <input id="editMaxOutputTokens" type="number" min="1" max="1000000" step="1" placeholder="上游默认">
+      </div>
+
+      <div class="form-field">
+        <label for="editDefaultTemperature">默认 Temperature（0 ~ 2）</label>
+        <input id="editDefaultTemperature" type="number" min="0" max="2" step="0.05" placeholder="不注入默认温度">
+      </div>
+
+      <div class="form-field">
+        <label for="editDefaultMaxTokens">默认 max_tokens（1 ~ 1000000）</label>
+        <input id="editDefaultMaxTokens" type="number" min="1" max="1000000" step="1" placeholder="不注入默认输出长度">
+      </div>
+
+      <div class="form-field full">
+        <label for="editAliases">持久化模型别名（逗号或换行分隔，优先于环境变量）</label>
+        <textarea id="editAliases" rows="2" placeholder="例如：sonnet, gpt-4o, writer-pro"></textarea>
+        <span class="field-hint" id="editAliasHint">最多 32 个别名，不可与其它已有模型 ID 或别名重复</span>
+      </div>
+
+      <div class="form-field full">
+        <label for="editNote">备注说明（最多 200 字）</label>
+        <input id="editNote" type="text" maxlength="200" placeholder="例如：主力代码模型 / 仅用于高并发兜底">
+      </div>
+
+      <div class="form-field full">
+        <label>允许调度此模型的账号（取消勾选即在该账号屏蔽此模型）</label>
+        <div class="account-check-list" id="editAccountChecklist"></div>
+      </div>
+    </div>
+
+    <div class="dialog-error" id="editDialogError" hidden></div>
+
+    <div class="dialog-actions">
+      <button class="button" id="resetModelDefaultsBtn" type="button">恢复上游默认参数</button>
+      <div class="dialog-actions-right">
+        <button class="button" id="editCancelBtn" type="button">取消</button>
+        <button class="button primary" id="editSaveBtn" type="submit">保存配置</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<!-- 模型对话测试弹窗 -->
+<dialog class="modal-dialog" id="testModelDialog" aria-labelledby="testDialogTitle">
+  <form class="dialog-inner" id="testModelForm" method="dialog" novalidate>
+    <div class="dialog-head">
+      <div>
+        <h2 id="testDialogTitle">模型对话与连通性测试</h2>
+        <p>支持自动网关池路由或强制指定单一账号直连实测（允许先测通已停用模型再启用）</p>
+      </div>
+      <button class="dialog-close" id="testDialogClose" type="button" aria-label="关闭">×</button>
+    </div>
+
+    <div class="form-grid">
+      <div class="form-field">
+        <label for="testModelSelect">测试模型</label>
+        <select id="testModelSelect"></select>
+      </div>
+      <div class="form-field">
+        <label for="testAccountSelect">执行账号</label>
+        <select id="testAccountSelect"></select>
+      </div>
+      <div class="form-field full">
+        <label for="testPromptInput">测试提示词（Prompt）</label>
+        <textarea id="testPromptInput" rows="3" maxlength="8000">请用一句话自我介绍，并说明你当前的模型角色。</textarea>
+      </div>
+      <div class="form-field">
+        <label for="testTemperatureInput">临时 Temperature（可选，0 ~ 2）</label>
+        <input id="testTemperatureInput" type="number" min="0" max="2" step="0.1" placeholder="使用模型默认">
+      </div>
+      <div class="form-field">
+        <label for="testMaxTokensInput">临时 max_tokens（可选，1 ~ 1000000）</label>
+        <input id="testMaxTokensInput" type="number" min="1" max="1000000" step="1" placeholder="默认上限 2048">
+      </div>
+    </div>
+
+    <div class="dialog-actions">
+      <span class="field-hint" id="testTimerStatus">点击「发送测试」发起真实单轮推理请求（45s 超时保护）</span>
+      <div class="dialog-actions-right">
+        <button class="button" id="testCancelBtn" type="button">关闭</button>
+        <button class="button primary" id="testRunBtn" type="submit">发送测试</button>
+      </div>
+    </div>
+
+    <div class="test-result-box" id="testResultPanel" hidden>
+      <div class="model-title-line" id="testResultBadges"></div>
+      <div class="test-metrics" id="testResultMetrics"></div>
+      <pre class="test-output" id="testReplyPre"></pre>
+      <details class="test-thinking" id="testThinkingDetails" hidden>
+        <summary>查看思考过程（Thinking）</summary>
+        <pre class="test-output" id="testThinkingPre"></pre>
+      </details>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const MODEL_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+  const DEFAULT_DIALOG_PROMPT = '请用一句话自我介绍，并说明你当前的模型角色。';
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v ?? '').replace(/[&<>'"]/g, (ch) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    "'": '&#39;',
+    '"': '&quot;'
+  }[ch]));
+
+  const fmtInt = (v) => {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return '--';
+    return new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 0 }).format(n);
+  };
+
+  const compactTokens = (v) => {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0) return '--';
+    if (n >= 1048576 && n % 1048576 === 0) return (n / 1048576) + 'M (' + fmtInt(n) + ')';
+    if (n >= 1000000 && n % 1000000 === 0) return (n / 1000000) + 'M';
+    if (n >= 1024 && n % 1024 === 0 && n < 1000000) return Math.round(n / 1024) + 'K';
+    return fmtInt(n);
+  };
+
+  const maskEmail = (email) => {
+    const raw = String(email || '').trim();
+    if (!raw) return '--';
+    const at = raw.indexOf('@');
+    if (at <= 1) return raw;
+    const local = raw.slice(0, at);
+    const domain = raw.slice(at);
+    if (local.length <= 3) return local[0] + '***' + domain;
+    return local.slice(0, 2) + '***' + local.slice(-1) + domain;
+  };
+
+  const quotaPct = (fraction) => {
+    if (fraction === null || fraction === undefined || fraction === '') return null;
+    const n = Number(fraction);
+    if (!Number.isFinite(n)) return null;
+    if (n >= 1) return '100%';
+    return (Math.floor(Math.max(0, n) * 1000) / 10).toLocaleString('zh-CN', { maximumFractionDigits: 1 }) + '%';
+  };
+
+  const formatTimeShort = (iso) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (!Number.isFinite(d.getTime())) return '';
+    return d.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+  };
+
+  const truncate = (str, max = 140) => {
+    const s = String(str || '').replace(/\s+/g, ' ').trim();
+    if (!s) return '(空回复)';
+    return s.length > max ? s.slice(0, max) + '…' : s;
+  };
+
+  const providerLabel = (type) => (type === 'gemini' ? 'Gemini App' : 'Cloud Code');
+
+  const accountStateLabel = (state) => ({
+    available: '正常可用',
+    cooldown: '冷却中',
+    quota_protected: '额度保护',
+    quota_exhausted: '额度耗尽',
+    initialization_pending: '待初始化',
+    verification_required: '需安全核验',
+    authentication_error: '认证异常',
+    access_denied: '访问受限',
+    unavailable: '暂不可用',
+    disabled: '已停用'
+  }[state] || String(state || '未知'));
+
+  const stateDotClass = (state, enabled = true) => {
+    if (!enabled || state === 'disabled') return 'bad';
+    if (state === 'available') return 'ok';
+    if (state === 'cooldown' || state === 'quota_protected') return 'warn';
+    return 'bad';
+  };
+
+  let DATA = null;
+  let currentView = 'models';
+  let selectedAccountId = '';
+  let initialAccountParamHandled = false;
+  const initialUrlAccount = new URLSearchParams(window.location.search).get('account') || '';
+  const expandedModels = new Set();
+  const quickTestResults = new Map();
+
+  let editState = {
+    mode: 'edit',
+    modelId: '',
+    upstreamContextWindow: null,
+    upstreamMaxOutputTokens: null,
+    upstreamDisplayName: ''
+  };
+
+  function showToast(message) {
+    const node = $('toast');
+    node.textContent = String(message || '');
+    node.classList.add('show');
+    clearTimeout(showToast.timer);
+    showToast.timer = setTimeout(() => node.classList.remove('show'), 3600);
+  }
+
+  async function apiJson(url, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    let body = options.body;
+    if (body !== undefined && typeof body !== 'string') {
+      headers['Content-Type'] = 'application/json';
+      body = JSON.stringify(body);
+    }
+    const res = await fetch(url, {
+      method: options.method || 'GET',
+      headers,
+      body,
+      cache: 'no-store'
+    });
+    const payload = await res.json().catch(() => null);
+    if (!res.ok) {
+      const msg = payload?.error?.message || ('请求失败 (HTTP ' + res.status + ')');
+      const err = new Error(msg);
+      err.status = res.status;
+      err.code = payload?.error?.code || 'http_error';
+      throw err;
+    }
+    return payload;
+  }
+
+  function openDialog(dialog) {
+    if (typeof dialog.showModal === 'function') {
+      if (!dialog.open) dialog.showModal();
+    } else {
+      dialog.setAttribute('open', '');
+    }
+  }
+
+  function closeDialog(dialog) {
+    if (typeof dialog.close === 'function' && dialog.open) {
+      dialog.close();
+    } else {
+      dialog.removeAttribute('open');
+    }
+  }
+
+  function syncUrlAccountParam() {
+    try {
+      const url = new URL(window.location.href);
+      if (currentView === 'accounts' && selectedAccountId) {
+        url.searchParams.set('account', selectedAccountId);
+      } else {
+        url.searchParams.delete('account');
+      }
+      window.history.replaceState(null, '', url.pathname + (url.search || '') + (url.hash || ''));
+    } catch { /* ignore history errors */ }
+  }
+
+  function setView(view, { accountId = '', updateUrl = true } = {}) {
+    currentView = view === 'accounts' ? 'accounts' : 'models';
+    if (accountId) selectedAccountId = accountId;
+    if (currentView === 'accounts' && !selectedAccountId && DATA?.accounts?.length) {
+      selectedAccountId = DATA.accounts[0].id;
+    }
+    $('viewSwitch').querySelectorAll('button[data-view]').forEach((btn) => {
+      const active = btn.dataset.view === currentView;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+    $('modelsTable').hidden = currentView !== 'models';
+    $('accountModelsView').hidden = currentView !== 'accounts';
+    if (updateUrl) syncUrlAccountParam();
+    renderAll();
+  }
+
+  function getFilters() {
+    return {
+      query: String($('searchInput').value || '').trim().toLowerCase(),
+      source: $('sourceFilter').value || 'all',
+      state: $('stateFilter').value || 'all'
+    };
+  }
+
+  function matchesModelFilters(model, filters, { ignoreSource = false } = {}) {
+    if (!ignoreSource && filters.source !== 'all' && model.providerType !== filters.source) {
+      return false;
+    }
+    if (filters.state === 'enabled' && !model.enabled) return false;
+    if (filters.state === 'disabled' && model.enabled) return false;
+    if (filters.query) {
+      const haystack = [
+        model.id,
+        model.displayName,
+        model.upstreamDisplayName,
+        model.targetModel,
+        model.note,
+        ...(model.aliases || []),
+        ...(model.envAliases || [])
+      ].filter(Boolean).join(' ').toLowerCase();
+      if (!haystack.includes(filters.query)) return false;
+    }
+    return true;
+  }
+
+  function hasParamOverrides(m) {
+    const ctxChanged = m.contextWindow != null && m.contextWindow !== m.upstreamContextWindow;
+    const outChanged = m.maxOutputTokens != null && m.maxOutputTokens !== m.upstreamMaxOutputTokens;
+    const nameChanged = Boolean(m.displayName && m.upstreamDisplayName && m.displayName !== m.upstreamDisplayName);
+    return Boolean(ctxChanged || outChanged || m.defaultTemperature != null || m.defaultMaxTokens != null || nameChanged);
+  }
+
+  function renderCapabilityBadges(m) {
+    const badges = [];
+    if (m.id && DATA?.defaultModel && m.id === DATA.defaultModel) {
+      badges.push('<span class="badge ok">默认模型</span>');
+    }
+    if (m.isCustom) {
+      badges.push('<span class="badge custom">' + (m.targetModel ? '自定义 → ' + esc(m.targetModel) : '自定义 · 直通') + '</span>');
+    }
+    if (m.targetDisabled) {
+      badges.push('<span class="badge danger">映射目标已停用</span>');
+    }
+    const cap = m.capabilities || {};
+    if (cap.thinking) badges.push('<span class="badge">思考</span>');
+    if (cap.images) badges.push('<span class="badge">图片理解</span>');
+    if (cap.imageGeneration) badges.push('<span class="badge">图片生成</span>');
+    if (cap.video) badges.push('<span class="badge">视频</span>');
+    if (cap.audio) badges.push('<span class="badge">音频</span>');
+    if (cap.webSearch) badges.push('<span class="badge">联网搜索</span>');
+    return badges.length ? '<div class="badge-row">' + badges.join('') + '</div>' : '';
+  }
+
+  function renderQuickTestBar(key) {
+    const state = quickTestResults.get(key);
+    if (!state) return '';
+    if (state.loading) {
+      return '<div class="quick-test-bar loading"><span>⚡ 正在发送连通性测试请求，请稍候…</span></div>';
+    }
+    const res = state.result;
+    if (!res) return '';
+    const closeBtn = '<button class="btn-link" type="button" data-action="clear-quick-test" data-quick-key="' + esc(key) + '">收起</button>';
+    if (res.ok) {
+      const accText = res.accountEmail ? maskEmail(res.accountEmail) : (res.accountId || '自动调度');
+      const tokenText = '输入 ' + fmtInt(res.usage?.inputTokens || 0) + ' / 输出 ' + fmtInt(res.usage?.outputTokens || 0)
+        + (res.usage?.thinkingTokens ? ' / 思考 ' + fmtInt(res.usage.thinkingTokens) : '') + ' Token';
+      const bypassTag = res.bypassedDisable ? ' · [绕过停用状态实测]' : '';
+      return '<div class="quick-test-bar ok"><span>✓ <b>' + fmtInt(res.latencyMs) + 'ms</b> · '
+        + esc(accText) + ' · ' + esc(tokenText) + esc(bypassTag)
+        + ' · 回复：' + esc(truncate(res.text, 140)) + '</span>' + closeBtn + '</div>';
+    }
+    const accFail = res.accountEmail ? ' · ' + esc(maskEmail(res.accountEmail)) : '';
+    const errCode = res.error?.code ? '[' + esc(res.error.code) + (res.error.status ? ' / ' + esc(res.error.status) : '') + '] ' : '';
+    return '<div class="quick-test-bar fail"><span>✗ <b>' + fmtInt(res.latencyMs || 0) + 'ms</b>'
+      + accFail + ' · ' + errCode + esc(res.error?.message || '测试请求失败') + '</span>' + closeBtn + '</div>';
+  }
+
+  function renderQuotaCell(quota) {
+    if (!quota) {
+      return '<div class="quota-sub">暂无额度快照</div>';
+    }
+    const pctText = quotaPct(quota.remainingFraction);
+    const known = pctText !== null;
+    const widthPct = known ? Math.max(0, Math.min(100, Number(quota.remainingFraction) * 100)) : 0;
+    const low = known && Number(quota.remainingFraction) < 0.2;
+    const sourceText = quota.source === 'group'
+      ? ('模型组' + (quota.groupName ? ' (' + quota.groupName + ')' : ''))
+      : '单模型额度';
+    const resetStr = formatTimeShort(quota.resetTime);
+    return '<div class="quota-inline">'
+      + '<div class="quota' + (low ? ' low' : '') + (!known ? ' empty-bar' : '') + '"><i style="width:' + widthPct.toFixed(1) + '%"></i></div>'
+      + '<strong style="text-align:right;font-variant-numeric:tabular-nums">' + esc(known ? pctText : '--') + '</strong>'
+      + '</div>'
+      + '<div class="quota-sub">' + esc(sourceText + (resetStr ? ' · 重置 ' + resetStr : '')) + '</div>';
+  }
+
+  function renderExpandedAccountsDrawer(m) {
+    if (!expandedModels.has(m.id)) return '';
+    if (!m.accounts || !m.accounts.length) {
+      return '<div class="expanded-accounts"><div class="quota-sub">当前暂无支持此模型的账号（可能尚未探测目录或对应池无账号）。</div></div>';
+    }
+    const targetObj = m.targetModel ? (DATA?.models || []).find((x) => x.id === m.targetModel) : null;
+    const rows = m.accounts.map((acc) => {
+      const dotCls = acc.eligibleNow ? 'ok' : (acc.cooldownUntil ? 'warn' : 'bad');
+      const blockedByTarget = Boolean(targetObj && Array.isArray(targetObj.disabledAccounts) && targetObj.disabledAccounts.includes(acc.accountId));
+      const cooldownStr = acc.cooldownUntil ? '冷却至 ' + formatTimeShort(acc.cooldownUntil) : '';
+      const statusParts = [
+        '账号: ' + accountStateLabel(acc.accountState),
+        acc.eligibleNow ? '当前可调度' : '当前不可调度',
+        cooldownStr,
+        blockedByTarget ? '目标模型已屏蔽此账号' : ''
+      ].filter(Boolean);
+
+      return '<div class="expanded-account-row">'
+        + '<div>'
+        + '<div><i class="dot ' + dotCls + '"></i><button class="btn-link" type="button" data-action="jump-account" data-account-id="' + esc(acc.accountId) + '" title="切换到此账号专属视图"><b>' + esc(acc.email || acc.accountId) + '</b></button></div>'
+        + '<div class="quota-sub">' + esc(statusParts.join(' · ')) + '</div>'
+        + '</div>'
+        + '<div>' + renderQuotaCell(acc.quota) + '</div>'
+        + '<div>'
+        + '<label class="account-toggle" title="控制该账号是否允许被调度此模型">'
+        + '<input type="checkbox" data-action="toggle-account-model" data-model-id="' + esc(m.id) + '" data-account-id="' + esc(acc.accountId) + '"' + (acc.modelEnabledOnAccount ? ' checked' : '') + '>'
+        + '<i></i><span>' + (acc.modelEnabledOnAccount ? '此号允许' : '此号屏蔽') + '</span>'
+        + '</label>'
+        + '</div>'
+        + '<div class="row-actions">'
+        + '<button class="btn-xs" type="button" data-action="quick-test" data-model-id="' + esc(m.id) + '" data-account-id="' + esc(acc.accountId) + '">⚡ 测此号</button>'
+        + '<button class="btn-xs" type="button" data-action="open-test" data-model-id="' + esc(m.id) + '" data-account-id="' + esc(acc.accountId) + '">对话测试</button>'
+        + '</div>'
+        + '</div>';
+    }).join('');
+
+    return '<div class="expanded-accounts">' + rows + '</div>';
+  }
+
+  function renderKpis() {
+    if (!DATA) return;
+    const models = DATA.models || [];
+    const accounts = DATA.accounts || [];
+    const enabledCount = models.filter((m) => m.enabled).length;
+    const disabledCount = models.length - enabledCount;
+    const customCount = models.filter((m) => m.isCustom).length;
+
+    const eligibleAccountIds = new Set();
+    let persistentAliases = 0;
+    let accountBlockRules = 0;
+    for (const m of models) {
+      persistentAliases += (m.aliases || []).length;
+      accountBlockRules += (m.disabledAccounts || []).length;
+      for (const acc of m.accounts || []) {
+        if (acc.eligibleNow) eligibleAccountIds.add(acc.accountId);
+      }
+    }
+    const envAliasCount = Object.keys(DATA.envAliases || {}).length;
+    const cloudCount = accounts.filter((a) => a.providerType === 'cloudcode').length;
+    const gemCount = accounts.filter((a) => a.providerType === 'gemini').length;
+
+    $('kpiEnabledModels').textContent = fmtInt(enabledCount) + ' / ' + fmtInt(models.length);
+    $('kpiEnabledModelsSub').textContent = '自定义模型 ' + fmtInt(customCount) + ' 个 · 默认 ' + (DATA.defaultModel || '--');
+
+    $('kpiEligibleAccounts').textContent = fmtInt(eligibleAccountIds.size) + ' / ' + fmtInt(accounts.length);
+    $('kpiEligibleAccountsSub').textContent = 'Cloud Code ' + fmtInt(cloudCount) + ' · Gemini App ' + fmtInt(gemCount);
+
+    $('kpiAliases').textContent = fmtInt(persistentAliases + envAliasCount);
+    $('kpiAliasesSub').textContent = '持久化 ' + fmtInt(persistentAliases) + ' · 环境变量 ' + fmtInt(envAliasCount);
+
+    $('kpiDisabledModels').textContent = fmtInt(disabledCount);
+    $('kpiDisabledModelsSub').textContent = '单账号屏蔽规则 ' + fmtInt(accountBlockRules) + ' 条';
+  }
+
+  function renderModelsView() {
+    if (!DATA) return;
+    renderKpis();
+    const filters = getFilters();
+    const allModels = DATA.models || [];
+    const filtered = allModels.filter((m) => matchesModelFilters(m, filters));
+
+    $('modelsTableSummary').textContent = '共匹配 ' + fmtInt(filtered.length) + ' / ' + fmtInt(allModels.length)
+      + ' 个模型 · 支持全局启停、别名映射、默认参数覆盖与按账号精准实测';
+
+    if (!filtered.length) {
+      $('modelsListBody').innerHTML = '<div class="empty">'
+        + (allModels.length ? '没有匹配当前搜索或筛选条件的模型' : '当前尚未发现任何模型，可点击右上角「重新发现目录」或「+ 新增自定义模型」')
+        + '</div>';
+      return;
+    }
+
+    $('modelsListBody').innerHTML = filtered.map((m) => {
+      const overridden = hasParamOverrides(m);
+      const ctxDiff = m.contextWindow != null && m.contextWindow !== m.upstreamContextWindow;
+      const outDiff = m.maxOutputTokens != null && m.maxOutputTokens !== m.upstreamMaxOutputTokens;
+      const defaultParamParts = [];
+      if (m.defaultTemperature != null) defaultParamParts.push('temp=' + m.defaultTemperature);
+      if (m.defaultMaxTokens != null) defaultParamParts.push('max=' + fmtInt(m.defaultMaxTokens));
+
+      const persistentPills = (m.aliases || []).map((a) => '<span class="alias-pill" title="持久化别名">' + esc(a) + '</span>');
+      const envPills = (m.envAliases || []).map((a) => '<span class="alias-pill env" title="环境变量 ANTIGRAVITY_MODEL_ALIASES（只读）">env:' + esc(a) + '</span>');
+      const allPills = [...persistentPills, ...envPills];
+
+      const supporters = m.accounts || [];
+      const eligibleCount = supporters.filter((a) => a.eligibleNow).length;
+      const isExpanded = expandedModels.has(m.id);
+      const previewChips = supporters.slice(0, 4).map((acc) => {
+        const dotCls = acc.eligibleNow ? 'ok' : (acc.cooldownUntil ? 'warn' : 'bad');
+        const qText = quotaPct(acc.quota?.remainingFraction);
+        return '<span class="acc-chip' + (acc.eligibleNow ? '' : ' ineligible') + '" title="'
+          + esc((acc.email || acc.accountId) + ' · ' + accountStateLabel(acc.accountState) + (qText ? ' · 剩余 ' + qText : ''))
+          + '"><i class="dot ' + dotCls + '"></i>' + esc(maskEmail(acc.email || acc.accountId))
+          + (qText ? ' <b>' + esc(qText) + '</b>' : '') + '</span>';
+      }).join('');
+      const extraChip = supporters.length > 4
+        ? '<span class="acc-chip">+' + fmtInt(supporters.length - 4) + '</span>'
+        : '';
+
+      const usageCalls = Number(m.usage?.upstreamCalls) || 0;
+      const usageLine = usageCalls > 0
+        ? '<div class="quota-sub">历史调用 ' + fmtInt(usageCalls) + ' 次 · ' + fmtInt(m.usage?.totalTokens || 0) + ' Token</div>'
+        : '';
+
+      const toggleStateText = m.enabled ? '启用' : (m.targetDisabled && m.ownEnabled ? '目标停用' : '停用');
+
+      return '<article class="model-row-card' + (m.enabled ? '' : ' is-disabled') + '" data-model-id="' + esc(m.id) + '">'
+        + '<div class="model-row-grid">'
+        // 1. 模型名 & ID & 能力徽标 & 备注
+        + '<div>'
+        + '<span class="model-col-label">模型标识</span>'
+        + '<div class="model-title-line"><b>' + esc(m.displayName || m.id) + '</b></div>'
+        + '<div class="model-id-code">' + esc(m.id) + '</div>'
+        + renderCapabilityBadges(m)
+        + (m.note ? '<div class="model-note">备注：' + esc(m.note) + '</div>' : '')
+        + usageLine
+        + '</div>'
+        // 2. 来源
+        + '<div>'
+        + '<span class="model-col-label">来源池</span>'
+        + '<span class="badge source-' + esc(m.providerType) + '">' + esc(providerLabel(m.providerType)) + '</span>'
+        + '</div>'
+        // 3. 上下文与输出上限
+        + '<div class="limits-box">'
+        + '<span class="model-col-label">上下文 / 最大输出</span>'
+        + '<div>上下文：<b>' + esc(compactTokens(m.contextWindow)) + '</b>' + (ctxDiff ? ' <span class="badge override">已覆盖</span>' : '') + '</div>'
+        + '<div>最大输出：<b>' + esc(compactTokens(m.maxOutputTokens)) + '</b>' + (outDiff ? ' <span class="badge override">已覆盖</span>' : '') + '</div>'
+        + (defaultParamParts.length ? '<div>默认参数：' + esc(defaultParamParts.join(' · ')) + ' <span class="badge override">已覆盖</span></div>' : (!ctxDiff && !outDiff && overridden ? '<div><span class="badge override">已覆盖</span></div>' : ''))
+        + '</div>'
+        // 4. 别名胶囊
+        + '<div>'
+        + '<span class="model-col-label">模型别名</span>'
+        + (allPills.length ? '<div class="alias-wrap">' + allPills.join('') + '</div>' : '<span class="quota-sub">--</span>')
+        + '</div>'
+        // 5. 支持账号
+        + '<div>'
+        + '<span class="model-col-label">支持账号</span>'
+        + '<div class="supporters-head">'
+        + '<span>可调度 ' + fmtInt(eligibleCount) + '/' + fmtInt(supporters.length) + '</span>'
+        + (supporters.length ? '<button class="btn-link" type="button" data-action="toggle-expand-accounts" data-model-id="' + esc(m.id) + '">' + (isExpanded ? '收起账号' : '展开账号') + '</button>' : '')
+        + '</div>'
+        + (supporters.length ? '<div class="supporter-chips">' + previewChips + extraChip + '</div>' : '<span class="quota-sub">暂无匹配账号</span>')
+        + '</div>'
+        // 6. 操作列
+        + '<div class="row-actions">'
+        + '<label class="account-toggle" title="' + (m.ownEnabled ? '点击全局停用此模型' : '点击全局启用此模型') + '">'
+        + '<input type="checkbox" data-action="toggle-model" data-model-id="' + esc(m.id) + '"' + (m.ownEnabled ? ' checked' : '') + '>'
+        + '<i></i><span>' + esc(toggleStateText) + '</span>'
+        + '</label>'
+        + '<button class="btn-xs" type="button" data-action="quick-test" data-model-id="' + esc(m.id) + '">⚡ 快测</button>'
+        + '<button class="btn-xs" type="button" data-action="open-test" data-model-id="' + esc(m.id) + '">对话测试</button>'
+        + '<button class="btn-xs" type="button" data-action="open-edit" data-model-id="' + esc(m.id) + '">编辑</button>'
+        + (m.isCustom ? '<button class="btn-xs danger" type="button" data-action="delete-custom" data-model-id="' + esc(m.id) + '">删除</button>' : '')
+        + '</div>'
+        + '</div>'
+        + renderQuickTestBar(m.id)
+        + renderExpandedAccountsDrawer(m)
+        + '</article>';
+    }).join('');
+  }
+
+  function renderAccountModelsView() {
+    if (!DATA) return;
+    const filters = getFilters();
+    const allAccounts = DATA.accounts || [];
+    const visibleAccounts = filters.source === 'all'
+      ? allAccounts
+      : allAccounts.filter((a) => a.providerType === filters.source || a.id === selectedAccountId);
+
+    if (!allAccounts.length) {
+      $('accountSelectorList').innerHTML = '<div class="empty">账号池中暂无已管理账号</div>';
+      $('selectedAccountTitle').textContent = '暂无可用账号';
+      $('selectedAccountSub').textContent = '请先返回 Token 看板添加并授权账号';
+      $('selectedAccountActions').innerHTML = '';
+      $('selectedAccountModelsBody').innerHTML = '<div class="empty">暂无账号数据</div>';
+      return;
+    }
+
+    if (!selectedAccountId || !allAccounts.some((a) => a.id === selectedAccountId)) {
+      selectedAccountId = (visibleAccounts[0] || allAccounts[0]).id;
+    }
+
+    const railHtml = '<div class="account-rail-head"><span>账号列表 (' + fmtInt(visibleAccounts.length) + ')</span></div>'
+      + visibleAccounts.map((acc) => {
+        const active = acc.id === selectedAccountId;
+        const dotCls = stateDotClass(acc.state, acc.enabled);
+        return '<button class="account-select-card' + (active ? ' active' : '') + (acc.enabled === false ? ' is-disabled' : '')
+          + '" type="button" data-action="select-account" data-account-id="' + esc(acc.id) + '">'
+          + '<div class="account-select-top">'
+          + '<b>' + esc(acc.email || acc.id) + '</b>'
+          + '<span class="badge source-' + esc(acc.providerType) + '">' + esc(providerLabel(acc.providerType)) + '</span>'
+          + '</div>'
+          + '<div class="account-select-meta">'
+          + '<span><i class="dot ' + dotCls + '"></i>' + esc(accountStateLabel(acc.state)) + ' · 总开关' + (acc.enabled !== false ? '开启' : '已停用') + '</span>'
+          + '<span><b>' + fmtInt(acc.modelCount) + '</b> 模型</span>'
+          + '</div>'
+          + '</button>';
+      }).join('');
+    $('accountSelectorList').innerHTML = railHtml;
+
+    const currentAcc = allAccounts.find((a) => a.id === selectedAccountId);
+    if (!currentAcc) return;
+
+    $('selectedAccountTitle').textContent = (currentAcc.email || currentAcc.id) + ' · 模型明细';
+    $('selectedAccountSub').textContent = providerLabel(currentAcc.providerType)
+      + ' · 状态：' + accountStateLabel(currentAcc.state)
+      + ' · 账号总开关：' + (currentAcc.enabled !== false ? '已启用' : '已停用')
+      + ' · 已发现目录模型 ' + fmtInt(currentAcc.discoveredModelCount) + ' 个';
+    $('selectedAccountActions').innerHTML = '<button class="button" type="button" data-action="discover-account" data-account-id="'
+      + esc(currentAcc.id) + '">刷新此账号目录</button>';
+
+    const supportedPairs = [];
+    for (const m of DATA.models || []) {
+      const accDetail = (m.accounts || []).find((x) => x.accountId === currentAcc.id);
+      if (!accDetail) continue;
+      if (!matchesModelFilters(m, filters, { ignoreSource: true })) continue;
+      supportedPairs.push({ model: m, detail: accDetail });
+    }
+
+    if (!supportedPairs.length) {
+      $('selectedAccountModelsBody').innerHTML = '<div class="empty">该账号下暂无匹配筛选条件的模型</div>';
+      return;
+    }
+
+    $('selectedAccountModelsBody').innerHTML = supportedPairs.map(({ model: m, detail }) => {
+      const quickKey = m.id + '::' + currentAcc.id;
+      const blocked = !m.enabled || !detail.modelEnabledOnAccount || currentAcc.enabled === false;
+      const statusBadges = [];
+      if (!m.enabled) statusBadges.push('<span class="badge danger">全局已停用</span>');
+      else statusBadges.push('<span class="badge ok">全局已启用</span>');
+
+      if (detail.eligibleNow) {
+        statusBadges.push('<span class="badge ok">可立即调度</span>');
+      } else if (detail.cooldownUntil) {
+        statusBadges.push('<span class="badge warn">冷却至 ' + esc(formatTimeShort(detail.cooldownUntil)) + '</span>');
+      } else if (!detail.modelEnabledOnAccount) {
+        statusBadges.push('<span class="badge warn">在此账号已屏蔽</span>');
+      } else if (currentAcc.enabled === false) {
+        statusBadges.push('<span class="badge danger">账号总开关已停用</span>');
+      } else {
+        statusBadges.push('<span class="badge warn">' + esc(accountStateLabel(detail.accountState)) + '</span>');
+      }
+
+      return '<div class="account-model-row' + (blocked ? ' is-blocked' : '') + '">'
+        + '<div class="account-model-grid">'
+        + '<div>'
+        + '<div class="model-title-line"><b>' + esc(m.displayName || m.id) + '</b></div>'
+        + '<div class="model-id-code">' + esc(m.id) + '</div>'
+        + renderCapabilityBadges(m)
+        + (m.note ? '<div class="model-note">备注：' + esc(m.note) + '</div>' : '')
+        + '</div>'
+        + '<div>' + renderQuotaCell(detail.quota) + '</div>'
+        + '<div class="badge-row" style="margin-top:0">' + statusBadges.join('') + '</div>'
+        + '<div class="row-actions">'
+        + '<label class="account-toggle" title="控制该账号下是否允许调度此模型">'
+        + '<input type="checkbox" data-action="toggle-account-model" data-model-id="' + esc(m.id) + '" data-account-id="' + esc(currentAcc.id) + '"' + (detail.modelEnabledOnAccount ? ' checked' : '') + '>'
+        + '<i></i><span>' + (detail.modelEnabledOnAccount ? '在此账号启用' : '在此账号屏蔽') + '</span>'
+        + '</label>'
+        + '<button class="btn-xs" type="button" data-action="quick-test" data-model-id="' + esc(m.id) + '" data-account-id="' + esc(currentAcc.id) + '">⚡ 快测</button>'
+        + '<button class="btn-xs" type="button" data-action="open-test" data-model-id="' + esc(m.id) + '" data-account-id="' + esc(currentAcc.id) + '">对话测试</button>'
+        + '<button class="btn-xs" type="button" data-action="open-edit" data-model-id="' + esc(m.id) + '">编辑</button>'
+        + '</div>'
+        + '</div>'
+        + renderQuickTestBar(quickKey)
+        + '</div>';
+    }).join('');
+  }
+
+  function renderAll() {
+    if (!DATA) return;
+    const totalModels = (DATA.models || []).length;
+    const enabledModels = (DATA.models || []).filter((m) => m.enabled).length;
+    const totalAccounts = (DATA.accounts || []).length;
+    $('subtitle').textContent = 'Antigravity Gateway · 已聚合 ' + fmtInt(totalModels) + ' 个模型（启用 '
+      + fmtInt(enabledModels) + '） · ' + fmtInt(totalAccounts) + ' 个账号';
+    $('freshness').textContent = '数据更新时间：' + (DATA.generatedAt ? new Date(DATA.generatedAt).toLocaleString('zh-CN') : '--');
+    $('staleBanner').classList.toggle('show', Boolean(DATA.stale));
+
+    if (currentView === 'accounts') {
+      renderAccountModelsView();
+    } else {
+      renderModelsView();
+    }
+  }
+
+  async function loadList({ force = false, silent = false } = {}) {
+    try {
+      const url = force ? '/dashboard/models/api/list?force=1' : '/dashboard/models/api/list';
+      DATA = await apiJson(url);
+      $('errorBanner').classList.remove('show');
+
+      if (!initialAccountParamHandled) {
+        initialAccountParamHandled = true;
+        if (initialUrlAccount && (DATA.accounts || []).some((a) => a.id === initialUrlAccount)) {
+          setView('accounts', { accountId: initialUrlAccount, updateUrl: false });
+          return;
+        }
+      }
+      renderAll();
+    } catch (err) {
+      if (!silent) {
+        $('errorText').textContent = '读取模型视图失败：' + (err?.message || '未知错误');
+        $('errorBanner').classList.add('show');
+      } else {
+        showToast('刷新失败：' + (err?.message || '请稍后重试'));
+      }
+    }
+  }
+
+  // --- 编辑 / 新增模型弹窗逻辑 ---
+  function parseAliasesText(raw) {
+    return [...new Set(
+      String(raw || '')
+        .split(/[\n,，]+/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+    )];
+  }
+
+  function checkAliasConflictHint() {
+    const rawId = editState.mode === 'create'
+      ? String($('editCustomId').value || '').trim()
+      : editState.modelId;
+    const aliases = parseAliasesText($('editAliases').value);
+    const hintNode = $('editAliasHint');
+    if (!DATA || !aliases.length) {
+      hintNode.textContent = '最多 32 个别名，不可与其它已有模型 ID 或别名重复';
+      hintNode.classList.remove('warn');
+      return;
+    }
+    for (const alias of aliases) {
+      if (alias === rawId) continue;
+      if (!MODEL_ID_RE.test(alias)) {
+        hintNode.textContent = '别名格式不合法：' + alias + '（仅允许字母、数字及 ._:-）';
+        hintNode.classList.add('warn');
+        return;
+      }
+      for (const m of DATA.models || []) {
+        if (m.id === rawId) continue;
+        if (m.id === alias) {
+          hintNode.textContent = '冲突提示：别名「' + alias + '」与已有模型 ID 重名';
+          hintNode.classList.add('warn');
+          return;
+        }
+        if ((m.aliases || []).includes(alias)) {
+          hintNode.textContent = '冲突提示：别名「' + alias + '」已被模型 ' + m.id + ' 占用';
+          hintNode.classList.add('warn');
+          return;
+        }
+      }
+    }
+    hintNode.textContent = '已输入 ' + aliases.length + ' 个有效别名';
+    hintNode.classList.remove('warn');
+  }
+
+  function renderEditAccountChecklist(providerType, disabledSet, targetDisabledSet = new Set()) {
+    const accounts = (DATA?.accounts || []).filter((a) => !providerType || a.providerType === providerType);
+    if (!accounts.length) {
+      $('editAccountChecklist').innerHTML = '<span class="field-hint">当前来源池暂无已管理账号</span>';
+      return;
+    }
+    $('editAccountChecklist').innerHTML = accounts.map((acc) => {
+      const lockedByTarget = targetDisabledSet.has(acc.id);
+      const checked = !lockedByTarget && !disabledSet.has(acc.id);
+      const targetNote = lockedByTarget ? ' (目标模型已屏蔽)' : '';
+      return '<label class="account-check-item" title="' + esc(lockedByTarget ? '上游目标模型已屏蔽此账号，请先在目标模型解除屏蔽' : (acc.email || acc.id)) + '">'
+        + '<input type="checkbox" data-edit-account-id="' + esc(acc.id) + '"'
+        + (lockedByTarget ? ' data-blocked-by-target="1" disabled' : '')
+        + (checked ? ' checked' : '') + '>'
+        + '<span>' + esc((acc.email || acc.id) + targetNote) + '</span>'
+        + '</label>';
+    }).join('');
+  }
+
+  function populateTargetSuggestions(providerType) {
+    const candidates = (DATA?.models || []).filter((m) => (
+      (!m.isCustom || !m.targetModel) && (!providerType || m.providerType === providerType)
+    ));
+    $('targetModelSuggestions').innerHTML = candidates
+      .map((m) => '<option value="' + esc(m.id) + '">' + esc(m.displayName || m.id) + '</option>')
+      .join('');
+  }
+
+  function openCreateCustomDialog() {
+    if (!DATA) {
+      showToast('模型目录尚未加载完成');
+      return;
+    }
+    editState = {
+      mode: 'create',
+      modelId: '',
+      upstreamContextWindow: null,
+      upstreamMaxOutputTokens: null,
+      upstreamDisplayName: ''
+    };
+    $('editDialogTitle').textContent = '新增自定义模型';
+    $('editDialogSub').textContent = '可映射已有上游模型封装专属默认参数/别名，或留空映射目标直通调用新模型 ID';
+    $('customModelFields').hidden = false;
+    $('resetModelDefaultsBtn').hidden = true;
+    $('editDialogError').hidden = true;
+
+    $('editCustomId').value = '';
+    $('editProviderType').value = 'cloudcode';
+    $('editTargetModel').value = '';
+    $('editEnabled').checked = true;
+    $('editDisplayName').value = '';
+    $('editDisplayName').placeholder = '可选自定义显示名称';
+    $('editContextWindow').value = '';
+    $('editContextWindow').placeholder = '留空继承目标或默认上限';
+    $('editMaxOutputTokens').value = '';
+    $('editMaxOutputTokens').placeholder = '留空继承目标或默认上限';
+    $('editDefaultTemperature').value = '';
+    $('editDefaultMaxTokens').value = '';
+    $('editAliases').value = '';
+    $('editNote').value = '';
+
+    populateTargetSuggestions('cloudcode');
+    renderEditAccountChecklist('cloudcode', new Set());
+    checkAliasConflictHint();
+    openDialog($('editModelDialog'));
+    $('editCustomId').focus();
+  }
+
+  function openEditModelDialog(modelId) {
+    const m = (DATA?.models || []).find((x) => x.id === modelId);
+    if (!m) return;
+    editState = {
+      mode: 'edit',
+      modelId: m.id,
+      upstreamContextWindow: m.upstreamContextWindow ?? null,
+      upstreamMaxOutputTokens: m.upstreamMaxOutputTokens ?? null,
+      upstreamDisplayName: m.upstreamDisplayName || m.id
+    };
+    $('editDialogTitle').textContent = '编辑模型：' + m.id;
+    $('editDialogSub').textContent = providerLabel(m.providerType)
+      + (m.isCustom ? (m.targetModel ? ' · 自定义映射 → ' + m.targetModel : ' · 自定义直通模型') : ' · 上游发现模型');
+    $('customModelFields').hidden = true;
+    $('resetModelDefaultsBtn').hidden = false;
+    $('editDialogError').hidden = true;
+
+    $('editEnabled').checked = m.ownEnabled !== false;
+    $('editDisplayName').value = (m.displayName && m.displayName !== m.upstreamDisplayName) ? m.displayName : '';
+    $('editDisplayName').placeholder = '默认：' + (m.upstreamDisplayName || m.id);
+
+    $('editContextWindow').value = (m.contextWindow != null && m.contextWindow !== m.upstreamContextWindow) ? String(m.contextWindow) : '';
+    $('editContextWindow').placeholder = '上游默认：' + (m.upstreamContextWindow ? fmtInt(m.upstreamContextWindow) : '自动');
+
+    $('editMaxOutputTokens').value = (m.maxOutputTokens != null && m.maxOutputTokens !== m.upstreamMaxOutputTokens) ? String(m.maxOutputTokens) : '';
+    $('editMaxOutputTokens').placeholder = '上游默认：' + (m.upstreamMaxOutputTokens ? fmtInt(m.upstreamMaxOutputTokens) : '自动');
+
+    $('editDefaultTemperature').value = m.defaultTemperature != null ? String(m.defaultTemperature) : '';
+    $('editDefaultMaxTokens').value = m.defaultMaxTokens != null ? String(m.defaultMaxTokens) : '';
+    $('editAliases').value = (m.aliases || []).join(', ');
+    $('editNote').value = m.note || '';
+
+    const targetObj = m.targetModel ? (DATA.models || []).find((x) => x.id === m.targetModel) : null;
+    const targetDisabledSet = new Set(targetObj?.disabledAccounts || []);
+    const disabledSet = new Set(m.disabledAccounts || []);
+    renderEditAccountChecklist(m.providerType, disabledSet, targetDisabledSet);
+    checkAliasConflictHint();
+    openDialog($('editModelDialog'));
+  }
+
+  function parseOptionalIntField(inputId, min, max, label) {
+    const raw = String($(inputId).value || '').trim();
+    if (!raw) return null;
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n < min || n > max) {
+      throw new Error(label + ' 必须是 ' + min + ' ~ ' + max + ' 之间的整数');
+    }
+    return n;
+  }
+
+  function parseOptionalFloatField(inputId, min, max, label) {
+    const raw = String($(inputId).value || '').trim();
+    if (!raw) return null;
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < min || n > max) {
+      throw new Error(label + ' 必须是 ' + min + ' ~ ' + max + ' 之间的数值');
+    }
+    return n;
+  }
+
+  async function submitEditForm(event) {
+    event.preventDefault();
+    const errBox = $('editDialogError');
+    errBox.hidden = true;
+    const saveBtn = $('editSaveBtn');
+    saveBtn.disabled = true;
+
+    try {
+      const enabled = $('editEnabled').checked;
+      const displayName = String($('editDisplayName').value || '').trim();
+      const contextWindow = parseOptionalIntField('editContextWindow', 1024, 10000000, '上下文窗口');
+      const maxOutputTokens = parseOptionalIntField('editMaxOutputTokens', 1, 1000000, '最大输出 Token');
+      const defaultTemperature = parseOptionalFloatField('editDefaultTemperature', 0, 2, '默认 Temperature');
+      const defaultMaxTokens = parseOptionalIntField('editDefaultMaxTokens', 1, 1000000, '默认 max_tokens');
+      const aliases = parseAliasesText($('editAliases').value);
+      const note = String($('editNote').value || '').trim();
+
+      const disabledAccounts = [];
+      $('editAccountChecklist').querySelectorAll('input[data-edit-account-id]').forEach((cb) => {
+        if (cb.dataset.blockedByTarget === '1') return;
+        if (!cb.checked) disabledAccounts.push(cb.dataset.editAccountId);
+      });
+
+      if (editState.mode === 'create') {
+        const id = String($('editCustomId').value || '').trim();
+        if (!MODEL_ID_RE.test(id)) {
+          throw new Error('自定义模型 ID 格式不合法（仅允许字母、数字及 ._:-，长度 1-128）');
+        }
+        const providerType = $('editProviderType').value;
+        const targetModel = String($('editTargetModel').value || '').trim();
+        if (targetModel && targetModel.endsWith('-g') && providerType !== 'gemini') {
+          throw new Error('映射目标以 -g 结尾时，提供商池必须选择 Gemini App');
+        }
+        await apiJson('/dashboard/models/api/custom', {
+          method: 'POST',
+          body: {
+            id,
+            providerType,
+            targetModel,
+            enabled,
+            displayName,
+            contextWindow,
+            maxOutputTokens,
+            defaultTemperature,
+            defaultMaxTokens,
+            aliases,
+            note,
+            disabledAccounts
+          }
+        });
+        showToast('已新增自定义模型 ' + id);
+      } else {
+        await apiJson('/dashboard/models/api/item/' + encodeURIComponent(editState.modelId), {
+          method: 'PATCH',
+          body: {
+            enabled,
+            displayName,
+            contextWindow,
+            maxOutputTokens,
+            defaultTemperature,
+            defaultMaxTokens,
+            aliases,
+            note,
+            disabledAccounts
+          }
+        });
+        showToast('模型配置已保存：' + editState.modelId);
+      }
+
+      closeDialog($('editModelDialog'));
+      await loadList({ silent: true });
+    } catch (err) {
+      errBox.textContent = err?.message || '保存失败';
+      errBox.hidden = false;
+    } finally {
+      saveBtn.disabled = false;
+    }
+  }
+
+  // --- 对话测试弹窗与一键快测逻辑 ---
+  function syncTestAccountOptions(preferredAccountId = 'auto') {
+    const modelId = $('testModelSelect').value;
+    const m = (DATA?.models || []).find((x) => x.id === modelId);
+    const providerType = m?.providerType || 'cloudcode';
+    const supporterMap = new Map((m?.accounts || []).map((a) => [a.accountId, a]));
+    const samePoolAccounts = (DATA?.accounts || []).filter((a) => a.providerType === providerType);
+
+    let html = '<option value="auto">自动池调度（模拟真实路由，不绑定会话黏性）</option>';
+    for (const acc of samePoolAccounts) {
+      const detail = supporterMap.get(acc.id);
+      const q = quotaPct(detail?.quota?.remainingFraction);
+      const flags = [
+        accountStateLabel(acc.state),
+        q ? '剩余 ' + q : '',
+        detail && !detail.modelEnabledOnAccount ? '此模型已屏蔽' : '',
+        !detail ? '未在目录中声明' : ''
+      ].filter(Boolean).join(' · ');
+      html += '<option value="' + esc(acc.id) + '">' + esc((acc.email || acc.id) + ' (' + flags + ')') + '</option>';
+    }
+    const sel = $('testAccountSelect');
+    sel.innerHTML = html;
+    if (preferredAccountId && [...sel.options].some((o) => o.value === preferredAccountId)) {
+      sel.value = preferredAccountId;
+    } else {
+      sel.value = 'auto';
+    }
+  }
+
+  function openTestDialog(modelId, lockedAccountId = '') {
+    if (!DATA || !(DATA.models || []).length) {
+      showToast('暂无可测试的模型');
+      return;
+    }
+    const sel = $('testModelSelect');
+    sel.innerHTML = (DATA.models || []).map((m) => (
+      '<option value="' + esc(m.id) + '">'
+      + esc((m.displayName || m.id) + ' (' + m.id + ')' + (m.enabled ? '' : ' [已停用]'))
+      + '</option>'
+    )).join('');
+    if (modelId && [...sel.options].some((o) => o.value === modelId)) {
+      sel.value = modelId;
+    }
+    syncTestAccountOptions(lockedAccountId || 'auto');
+    if (!$('testPromptInput').value.trim()) {
+      $('testPromptInput').value = DEFAULT_DIALOG_PROMPT;
+    }
+    $('testResultPanel').hidden = true;
+    $('testTimerStatus').textContent = '点击「发送测试」发起真实单轮推理请求（45s 超时保护）';
+    openDialog($('testModelDialog'));
+  }
+
+  async function runQuickTest(modelId, accountId = '', triggerBtn = null) {
+    const scopedKey = accountId ? (modelId + '::' + accountId) : modelId;
+    const keysToUpdate = (currentView === 'models' && accountId) ? [modelId, scopedKey] : [scopedKey];
+    for (const k of keysToUpdate) quickTestResults.set(k, { loading: true, result: null });
+    renderAll();
+    if (triggerBtn) triggerBtn.disabled = true;
+
+    try {
+      const body = { model: modelId };
+      if (accountId) body.accountId = accountId;
+      const res = await apiJson('/dashboard/models/api/test', {
+        method: 'POST',
+        body
+      });
+      for (const k of keysToUpdate) quickTestResults.set(k, { loading: false, result: res });
+      if (res.ok) {
+        showToast('快测通过：' + modelId + ' (' + fmtInt(res.latencyMs) + 'ms)');
+      } else {
+        showToast('快测返回上游错误：' + (res.error?.message || res.error?.code || '失败'));
+      }
+    } catch (err) {
+      const errState = {
+        loading: false,
+        result: {
+          ok: false,
+          latencyMs: 0,
+          error: { code: err?.code || 'request_error', status: err?.status || 400, message: err?.message || '请求失败' }
+        }
+      };
+      for (const k of keysToUpdate) quickTestResults.set(k, errState);
+      showToast('快测失败：' + (err?.message || '请稍后重试'));
+    } finally {
+      renderAll();
+      void loadList({ silent: true });
+    }
+  }
+
+  async function submitTestDialog(event) {
+    event.preventDefault();
+    const runBtn = $('testRunBtn');
+    const timerNode = $('testTimerStatus');
+    const panel = $('testResultPanel');
+    const model = $('testModelSelect').value;
+    const accountId = $('testAccountSelect').value || 'auto';
+    const prompt = String($('testPromptInput').value || '').trim() || DEFAULT_DIALOG_PROMPT;
+
+    let temperature;
+    let maxTokens;
+    try {
+      const tVal = parseOptionalFloatField('testTemperatureInput', 0, 2, '临时 Temperature');
+      if (tVal !== null) temperature = tVal;
+      const mVal = parseOptionalIntField('testMaxTokensInput', 1, 1000000, '临时 max_tokens');
+      if (mVal !== null) maxTokens = mVal;
+    } catch (validationErr) {
+      showToast(validationErr.message);
+      return;
+    }
+
+    runBtn.disabled = true;
+    panel.hidden = true;
+    const started = Date.now();
+    timerNode.textContent = '正在请求上游推理… 0.0s';
+    const tick = setInterval(() => {
+      timerNode.textContent = '正在请求上游推理… ' + ((Date.now() - started) / 1000).toFixed(1) + 's';
+    }, 100);
+
+    try {
+      const reqBody = { model, accountId, prompt };
+      if (temperature !== undefined) reqBody.temperature = temperature;
+      if (maxTokens !== undefined) reqBody.maxTokens = maxTokens;
+
+      const res = await apiJson('/dashboard/models/api/test', {
+        method: 'POST',
+        body: reqBody
+      });
+
+      const badges = [];
+      if (res.ok) {
+        badges.push('<span class="badge ok">✓ 测试通过</span>');
+      } else {
+        badges.push('<span class="badge danger">✗ 测试失败</span>');
+      }
+      if (res.bypassedDisable) {
+        badges.push('<span class="badge warn">绕过停用/屏蔽状态执行</span>');
+      }
+      $('testResultBadges').innerHTML = badges.join('');
+
+      const u = res.usage || {};
+      $('testResultMetrics').innerHTML = [
+        '<span>耗时：<b>' + fmtInt(res.latencyMs) + ' ms</b></span>',
+        '<span>命中账号：<b>' + esc(res.accountEmail || res.accountId || '--') + '</b></span>',
+        '<span>实际请求上游模型：<b>' + esc(res.upstreamModel || res.model || model) + '</b></span>',
+        res.ok
+          ? ('<span>Token：输入 <b>' + fmtInt(u.inputTokens || 0) + '</b> · 输出 <b>' + fmtInt(u.outputTokens || 0)
+            + '</b> · 思考 <b>' + fmtInt(u.thinkingTokens || 0) + '</b> · 总计 <b>' + fmtInt(u.totalTokens || 0) + '</b></span>')
+          : ('<span>错误码：<b>' + esc((res.error?.code || 'error') + ' (HTTP ' + (res.error?.status || '--') + ')') + '</b></span>')
+      ].join('');
+
+      $('testReplyPre').textContent = res.ok
+        ? (res.text || '(模型未返回可见文本)')
+        : (res.error?.message || '上游返回未知错误');
+
+      const thinkingDetails = $('testThinkingDetails');
+      if (res.ok && res.thinking) {
+        $('testThinkingPre').textContent = res.thinking;
+        thinkingDetails.hidden = false;
+      } else {
+        thinkingDetails.hidden = true;
+      }
+
+      panel.hidden = false;
+      timerNode.textContent = '测试完成，耗时 ' + fmtInt(res.latencyMs) + ' ms';
+      void loadList({ silent: true });
+    } catch (err) {
+      $('testResultBadges').innerHTML = '<span class="badge danger">✗ 请求校验失败</span>';
+      $('testResultMetrics').innerHTML = '<span>状态：<b>HTTP ' + esc(err?.status || 400) + '</b></span>';
+      $('testReplyPre').textContent = err?.message || '测试请求失败';
+      $('testThinkingDetails').hidden = true;
+      panel.hidden = false;
+      timerNode.textContent = '测试未能发出';
+    } finally {
+      clearInterval(tick);
+      runBtn.disabled = false;
+    }
+  }
+
+  // --- 导出 Codex / Claude 目录 JSON ---
+  function downloadJsonFile(filename, dataObj) {
+    const json = JSON.stringify(dataObj, null, 2) + '\n';
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  function exportCodexCatalog() {
+    if (!DATA) {
+      showToast('模型目录尚未加载完成');
+      return;
+    }
+    const enabledModels = (DATA.models || []).filter((m) => m.enabled);
+    const catalog = enabledModels.map((m, idx) => {
+      const cap = m.capabilities || {};
+      const supportsImages = Boolean(cap.images);
+      const ctxWin = m.contextWindow || (m.providerType === 'cloudcode' ? 200000 : null);
+      return {
+        slug: m.id,
+        display_name: m.displayName || m.id,
+        upstream_provider: m.providerType,
+        upstream_protocol: m.providerType === 'gemini' ? 'Google Gemini API' : 'Google Antigravity API',
+        description: m.note || 'Model provided through the local Antigravity Gateway.',
+        input_modalities: supportsImages ? ['text', 'image'] : ['text'],
+        supports_images: supportsImages,
+        supports_video: Boolean(cap.video),
+        supports_audio: Boolean(cap.audio),
+        context_window: ctxWin,
+        max_context_window: ctxWin,
+        max_output_tokens: m.maxOutputTokens || null,
+        priority: idx,
+        visibility: 'list',
+        supported_in_api: true
+      };
+    });
+    const body = {
+      object: 'list',
+      data: catalog.map((item) => ({
+        id: item.slug,
+        object: 'model',
+        created: 0,
+        owned_by: item.upstream_provider === 'gemini' ? 'gemini' : 'antigravity',
+        upstream_provider: item.upstream_provider,
+        upstream_protocol: item.upstream_protocol,
+        display_name: item.display_name,
+        input_modalities: item.input_modalities,
+        supports_images: item.supports_images,
+        supports_video: item.supports_video,
+        supports_audio: item.supports_audio,
+        context_window: item.context_window,
+        max_output_tokens: item.max_output_tokens
+      })),
+      models: catalog,
+      default_model: DATA.defaultModel || (enabledModels[0]?.id || '')
+    };
+    downloadJsonFile('codex-models.json', body);
+    showToast('已导出 Codex (/v1/models) 目录 JSON（共 ' + enabledModels.length + ' 个启用模型）');
+  }
+
+  function exportClaudeConfig() {
+    if (!DATA) {
+      showToast('模型目录尚未加载完成');
+      return;
+    }
+    const enabledModels = (DATA.models || []).filter((m) => m.enabled);
+    const body = {
+      $schema: 'https://json.schemastore.org/claude-code-settings.json',
+      modelPicker: {
+        options: enabledModels.map((m) => ({
+          model: m.id,
+          label: m.displayName && m.displayName !== m.id ? (m.displayName + ' (' + m.id + ')') : m.id,
+          description: m.providerType === 'gemini' ? 'Google Gemini API' : 'Google Antigravity API'
+        })),
+        replaceBuiltInOptions: true
+      }
+    };
+    downloadJsonFile('claude-models.json', body);
+    showToast('已导出 Claude Code 模型配置 JSON（共 ' + enabledModels.length + ' 个启用模型）');
+  }
+
+  // --- 目录强制重发现与行内委托操作 ---
+  async function triggerDiscover(accountId = '', button = null) {
+    const btn = button || $('discoverBtn');
+    const prevDisabled = btn.disabled;
+    btn.disabled = true;
+    try {
+      const res = await apiJson('/dashboard/models/api/discover', {
+        method: 'POST',
+        body: accountId ? { accountId } : {}
+      });
+      await loadList({ silent: true });
+      showToast('目录探测完成：已刷新 ' + fmtInt(res.accountsRefreshed) + ' 个账号，共 ' + fmtInt(res.totalModels) + ' 个模型');
+    } catch (err) {
+      showToast('目录探测失败：' + (err?.message || '请稍后重试'));
+    } finally {
+      btn.disabled = prevDisabled;
+    }
+  }
+
+  async function handleDelegatedClick(event) {
+    const actionNode = event.target.closest('[data-action]');
+    if (!actionNode) return;
+    const action = actionNode.dataset.action;
+    if (action === 'toggle-model' || action === 'toggle-account-model') return;
+
+    const modelId = actionNode.dataset.modelId || '';
+    const accountId = actionNode.dataset.accountId || '';
+
+    if (action === 'toggle-expand-accounts' && modelId) {
+      if (expandedModels.has(modelId)) expandedModels.delete(modelId);
+      else expandedModels.add(modelId);
+      renderModelsView();
+      return;
+    }
+
+    if (action === 'clear-quick-test') {
+      const qKey = actionNode.dataset.quickKey || '';
+      quickTestResults.delete(qKey);
+      renderAll();
+      return;
+    }
+
+    if (action === 'quick-test' && modelId) {
+      await runQuickTest(modelId, accountId, actionNode);
+      return;
+    }
+
+    if (action === 'open-test' && modelId) {
+      openTestDialog(modelId, accountId);
+      return;
+    }
+
+    if (action === 'open-edit' && modelId) {
+      openEditModelDialog(modelId);
+      return;
+    }
+
+    if (action === 'delete-custom' && modelId) {
+      if (!window.confirm('确认删除自定义模型「' + modelId + '」及其关联别名/参数覆盖？')) return;
+      actionNode.disabled = true;
+      try {
+        await apiJson('/dashboard/models/api/custom/' + encodeURIComponent(modelId), { method: 'DELETE' });
+        expandedModels.delete(modelId);
+        quickTestResults.delete(modelId);
+        showToast('已删除自定义模型 ' + modelId);
+        await loadList({ silent: true });
+      } catch (err) {
+        showToast('删除失败：' + (err?.message || '请稍后重试'));
+        actionNode.disabled = false;
+      }
+      return;
+    }
+
+    if (action === 'select-account' && accountId) {
+      selectedAccountId = accountId;
+      syncUrlAccountParam();
+      renderAccountModelsView();
+      return;
+    }
+
+    if (action === 'jump-account' && accountId) {
+      setView('accounts', { accountId });
+      return;
+    }
+
+    if (action === 'discover-account' && accountId) {
+      await triggerDiscover(accountId, actionNode);
+    }
+  }
+
+  async function handleDelegatedChange(event) {
+    const input = event.target.closest('input[data-action]');
+    if (!input) return;
+    const action = input.dataset.action;
+    const modelId = input.dataset.modelId || '';
+    const accountId = input.dataset.accountId || '';
+    const checked = input.checked;
+
+    if (action === 'toggle-model' && modelId) {
+      input.disabled = true;
+      try {
+        await apiJson('/dashboard/models/api/item/' + encodeURIComponent(modelId), {
+          method: 'PATCH',
+          body: { enabled: checked }
+        });
+        showToast(checked ? ('已全局启用模型 ' + modelId) : ('已全局停用模型 ' + modelId));
+        await loadList({ silent: true });
+      } catch (err) {
+        input.checked = !checked;
+        showToast('切换失败：' + (err?.message || '请稍后重试'));
+      } finally {
+        input.disabled = false;
+      }
+      return;
+    }
+
+    if (action === 'toggle-account-model' && modelId && accountId) {
+      input.disabled = true;
+      try {
+        await apiJson('/dashboard/models/api/item/' + encodeURIComponent(modelId) + '/account-enabled', {
+          method: 'POST',
+          body: { accountId, enabled: checked }
+        });
+        showToast(checked ? '已在此账号恢复允许该模型' : '已在此账号屏蔽该模型');
+        await loadList({ silent: true });
+      } catch (err) {
+        input.checked = !checked;
+        showToast('单账号开关保存失败：' + (err?.message || '请稍后重试'));
+      } finally {
+        input.disabled = false;
+      }
+    }
+  }
+
+  // --- 事件绑定（严格零内联属性） ---
+  $('viewSwitch').addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-view]');
+    if (!btn) return;
+    setView(btn.dataset.view);
+  });
+
+  $('searchInput').addEventListener('input', () => renderAll());
+  $('sourceFilter').addEventListener('change', () => renderAll());
+  $('stateFilter').addEventListener('change', () => renderAll());
+
+  $('discoverBtn').addEventListener('click', () => triggerDiscover('', $('discoverBtn')));
+  $('staleDiscoverBtn').addEventListener('click', () => triggerDiscover('', $('staleDiscoverBtn')));
+  $('retryLoadBtn').addEventListener('click', () => loadList());
+  $('addCustomModel').addEventListener('click', openCreateCustomDialog);
+  $('exportCodexBtn').addEventListener('click', exportCodexCatalog);
+  $('exportClaudeBtn').addEventListener('click', exportClaudeConfig);
+
+  $('modelsTable').addEventListener('click', handleDelegatedClick);
+  $('modelsTable').addEventListener('change', handleDelegatedChange);
+  $('accountModelsView').addEventListener('click', handleDelegatedClick);
+  $('accountModelsView').addEventListener('change', handleDelegatedChange);
+
+  $('editProviderType').addEventListener('change', () => {
+    const pt = $('editProviderType').value;
+    populateTargetSuggestions(pt);
+    renderEditAccountChecklist(pt, new Set());
+  });
+  $('editTargetModel').addEventListener('input', () => {
+    const val = String($('editTargetModel').value || '').trim();
+    if (val.endsWith('-g') && $('editProviderType').value !== 'gemini') {
+      $('editProviderType').value = 'gemini';
+      populateTargetSuggestions('gemini');
+      renderEditAccountChecklist('gemini', new Set());
+    }
+  });
+  $('editAliases').addEventListener('input', checkAliasConflictHint);
+  $('editCustomId').addEventListener('input', checkAliasConflictHint);
+
+  $('resetModelDefaultsBtn').addEventListener('click', () => {
+    $('editDisplayName').value = '';
+    $('editContextWindow').value = '';
+    $('editMaxOutputTokens').value = '';
+    $('editDefaultTemperature').value = '';
+    $('editDefaultMaxTokens').value = '';
+    showToast('已清空参数覆盖框，点击「保存配置」即可恢复上游默认');
+  });
+
+  $('editDialogClose').addEventListener('click', () => closeDialog($('editModelDialog')));
+  $('editCancelBtn').addEventListener('click', () => closeDialog($('editModelDialog')));
+  $('editModelDialog').addEventListener('click', (event) => {
+    if (event.target === $('editModelDialog')) closeDialog($('editModelDialog'));
+  });
+  $('editModelForm').addEventListener('submit', submitEditForm);
+
+  $('testModelSelect').addEventListener('change', () => syncTestAccountOptions('auto'));
+  $('testDialogClose').addEventListener('click', () => closeDialog($('testModelDialog')));
+  $('testCancelBtn').addEventListener('click', () => closeDialog($('testModelDialog')));
+  $('testModelDialog').addEventListener('click', (event) => {
+    if (event.target === $('testModelDialog')) closeDialog($('testModelDialog'));
+  });
+  $('testModelForm').addEventListener('submit', submitTestDialog);
+
+  void loadList();
+})();
+</script>
+</body>
+</html>

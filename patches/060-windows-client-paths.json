@@ -1,0 +1,18 @@
+{
+  "name": "windows-client-file-paths",
+  "file": "src/antigravity-tool-contract.js",
+  "operations": [
+    {
+      "anchor": "const absolutePath = value => Boolean(pathFlavor(value));",
+      "replacement": "const absolutePath = value => Boolean(pathFlavor(value));\n// Pi runs on Windows, whose file tools accept drive-absolute (C:/..., C:\\...),\n// home-relative (~/...) and session-relative paths. The compact native\n// parameter view must replay those calls instead of rejecting the whole\n// request with invalid_tool_arguments. fromNative keeps its native gate.\nconst clientPath = value => typeof value === 'string' && value.length > 0 && !value.includes(String.fromCharCode(0));\nconst posixView = value => value.split(String.fromCharCode(92)).join('/');"
+    },
+    {
+      "anchor": "const textPath = value => {\n  const flavor = pathFlavor(value);\n  return Boolean(flavor && (TEXT_EXTENSIONS.has(flavor.extname(value).toLowerCase())\n    || /^(?:README|LICENSE|Dockerfile|Makefile|\\.gitignore|\\.env)$/i.test(flavor.basename(value))));\n};",
+      "replacement": "const textPath = value => clientPath(value) && (TEXT_EXTENSIONS.has(path.posix.extname(posixView(value)).toLowerCase())\n  || /^(?:README|LICENSE|Dockerfile|Makefile|\\.gitignore|\\.env)$/i.test(path.posix.basename(posixView(value))));"
+    },
+    {
+      "anchor": "  if (!absolutePath(args.Path)) fail('官方参数视图要求绝对文件路径。');",
+      "replacement": "  if (!clientPath(args.Path)) fail('官方参数视图要求非空文件路径。');"
+    }
+  ]
+}
