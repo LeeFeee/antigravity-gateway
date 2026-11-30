@@ -13,6 +13,8 @@ import sys
 import uuid
 from urllib.parse import quote, urlsplit
 
+from gateway_connection import resolve_connection
+
 
 MIME_OVERRIDES = {
     ".avi": "video/x-msvideo",
@@ -133,9 +135,12 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Analyze a local video through Antigravity Gateway.")
     parser.add_argument("video", help="Path to a local video file")
     parser.add_argument("--prompt", default="请分析这段视频，准确概括内容并回答用户的问题。")
-    parser.add_argument("--base-url", default=os.environ.get("ANTIGRAVITY_GATEWAY_BASE_URL", "http://127.0.0.1:9897"))
-    parser.add_argument("--api-key", default=os.environ.get("ANTIGRAVITY_GATEWAY_API_KEY", "antigravity-gateway"))
-    parser.add_argument("--model", default=os.environ.get("ANTIGRAVITY_GATEWAY_MODEL", "gemini-3.8-flash-high"))
+    parser.add_argument("--base-url", help="Override the current client's gateway URL")
+    parser.add_argument("--api-key", help="Override the gateway key; prefer environment variables for secrets")
+    parser.add_argument("--client", choices=("claude", "codex", "hermes", "pi", "dsh"),
+                        help="Identify the calling client when automatic detection is unavailable")
+    parser.add_argument("--model", default=os.environ.get("ANTIGRAVITY_GATEWAY_MODEL", "gemini-4-hydrogen-high"))
+    parser.add_argument("--verbose", action="store_true", help="Show the selected gateway, model and upload cleanup status without credentials")
     parser.add_argument("--timeout", type=float, default=600.0, help="Request timeout in seconds")
     parser.add_argument("--keep-upload", action="store_true", help="Do not delete the uploaded gateway file")
     return parser.parse_args()
@@ -152,13 +157,18 @@ def main() -> int:
         print(f"unsupported video MIME type: {media_type}", file=sys.stderr)
         return 2
     file_id = ""
+    base_url = ""
+    api_key = ""
     try:
-        base_url = gateway_root(args.base_url)
-        uploaded = upload_video(base_url, args.api_key, video, media_type, args.timeout)
+        selected_url, api_key, source = resolve_connection(args)
+        base_url = gateway_root(selected_url)
+        if args.verbose:
+            print(f"video gateway={base_url} model={args.model} source={source}", file=sys.stderr)
+        uploaded = upload_video(base_url, api_key, video, media_type, args.timeout)
         file_id = str(uploaded.get("id", ""))
         if not file_id:
             raise GatewayRequestError("gateway file upload did not return an id")
-        response = json_request("POST", f"{base_url}/v1/chat/completions", args.api_key, {
+        response = json_request("POST", f"{base_url}/v1/chat/completions", api_key, {
             "model": args.model,
             "stream": False,
             "messages": [{
@@ -172,14 +182,17 @@ def main() -> int:
         print(message_text(response))
         return 0
     except (GatewayRequestError, OSError, ValueError) as error:
-        print(f"video analysis failed: {error}", file=sys.stderr)
+        detail = str(error).replace(api_key, "[redacted]") if api_key else str(error)
+        print(f"video analysis failed: {detail}", file=sys.stderr)
         return 1
     finally:
         if file_id and not args.keep_upload:
             try:
-                json_request("DELETE", f"{gateway_root(args.base_url)}/v1/files/{quote(file_id)}", args.api_key, None, min(args.timeout, 30.0))
+                result = json_request("DELETE", f"{base_url}/v1/files/{quote(file_id)}", api_key, None, min(args.timeout, 30.0))
+                if args.verbose:
+                    print(f"temporary video upload deleted={result.get('deleted') is True}", file=sys.stderr)
             except (GatewayRequestError, OSError, ValueError):
-                pass
+                print("warning: temporary video upload could not be deleted", file=sys.stderr)
 
 
 if __name__ == "__main__":

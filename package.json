@@ -17,6 +17,8 @@
     "integrations/model-discovery/dsh.mjs",
     "skills/antigravity-video-understanding/SKILL.md",
     "skills/antigravity-video-understanding/scripts/analyze_video.py",
+    "skills/antigravity-video-understanding/scripts/gateway_connection.py",
+    "skills/antigravity-video-understanding/scripts/session_connections.py",
     "README.md",
     "LICENSE"
   ],

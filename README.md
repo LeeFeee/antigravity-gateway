@@ -259,6 +259,8 @@ Pi 首次安装后执行 `/reload`，dsh 首次安装后重启客户端。扩展
 
 本地视频可使用随包提供的[视频理解技能](skills/antigravity-video-understanding/SKILL.md)，脚本自动上传视频、发送原生 `input_video`，完成后删除本次临时上传：
 
+在 Claude Code CLI、Hermes、Codex CLI、Pi 和 dsh 中调用技能时，脚本读取当前客户端的网关连接，视频默认使用 `gemini-4-hydrogen-high`。客户端原配置无需修改。独立使用脚本时，可按下面的示例显式指定连接；密钥也可通过 `ANTIGRAVITY_GATEWAY_API_KEY` 环境变量传入。加上 `--verbose` 可核对实际网关、模型和临时上传清理结果。
+
 ```bash
 python3 "$(npm root -g)/antigravity-gateway/skills/antigravity-video-understanding/scripts/analyze_video.py" \
   "/path/to/video.mp4" \
