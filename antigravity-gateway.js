@@ -344,7 +344,7 @@ function preferredFastModel(models) {
 }
 
 async function resolveModel(requested, { preferFast = false, identity } = {}) {
-  // Claude Code's built-in Auto Mode classifier selects Sonnet 5 separately
+  // Claude Code's Auto classifier and setup proposal select Sonnet 5 separately
   // from the user's main model. Route that classifier to the supported fast
   // model without requiring a client override. Ordinary Sonnet requests and
   // other explicitly selected classifier models retain their own contracts.
@@ -1599,9 +1599,9 @@ async function handleAnthropic(payload, req, res, signal) {
   if (search?.execution === 'helper' && !search.skipSearch) return await handleServerSearchForward(search, payload, req, res, signal, safeguardContext);
   const normalized = search?.normalized || await normalizeAnthropicAsync(payload, { signal });
   const identity = clientSessionIdentity(req, payload, normalized, null);
-  const model = await resolveModel(normalized.model, { preferFast: normalized.autoMode, identity });
-  const requestClass = normalized.autoMode ? 'auto-mode' : 'client';
-  if (!normalized.autoMode) UPSTREAMS.remember(identity, model);
+  const model = await resolveModel(normalized.model, { preferFast: normalized.autoMode || normalized.claudeAutoSetup, identity });
+  const requestClass = normalized.claudeAutoSetup ? 'auto-mode-setup' : normalized.autoMode ? 'auto-mode' : 'client';
+  if (!normalized.autoMode && !normalized.claudeAutoSetup) UPSTREAMS.remember(identity, model);
   gatewayLog(`[Antigravity Gateway] /v1/messages model=${model} requested=${normalized.model || '-'} class=${requestClass} chars=${JSON.stringify(payload).length} tools=${normalized.tools.length} maxOut=${normalized.generationConfig?.maxOutputTokens || '-'} stream=${normalized.stream} ${identityTrace(identity)}`);
   const stopHeartbeat = normalized.stream ? beginSse(res) : null;
   const liveEmitter = !safeguardContext && !normalized.serverSearch && textStreamingAllowed(normalized) ? createAnthropicTextEmitter(res, normalized.model || model) : null;

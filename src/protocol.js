@@ -5,7 +5,7 @@ const { deliveryText, imageArtifact, imageArtifacts } = require('./artifacts');
 const { mediaPartFromBlock, mediaParts, canonicalMedia, safeRasterImage, DEFAULT_MEDIA_LIMIT } = require('./multimedia');
 const { compileSchema, validateSchema, compileSchemaAsync, validateSchemaAsync } = require('./schema-contract');
 const { runSync, runAsync } = require('./schema-steps');
-const { anthropicSystemBlockEvidence } = require('./client-identity');
+const { anthropicSystemBlockEvidence, claudeAutoSetupSource } = require('./client-identity');
 const { IMAGE_TOOL_NAME: NATIVE_IMAGE_TOOL_NAME, IMAGE_SERVICE_INSTRUCTIONS: NATIVE_IMAGE_TOOL_INSTRUCTION,
   createNativeImageTool } = require('./agy-model-service-tools');
 
@@ -429,7 +429,7 @@ function prepareNativeMultimodal(normalized) {
   // Image generation is a built-in model service. Only an incompatible client
   // contract excludes its declaration; no environment or per-request switch
   // can disable the service for an otherwise eligible conversation.
-  const canInject = !normalized.autoMode
+  const canInject = !normalized.autoMode && !normalized.claudeAutoSetup
     && !normalized.structuredSchema
     && choice.mode === 'auto'
     && !hasReservedClientTool;
@@ -513,7 +513,7 @@ function* normalizeAnthropicSteps(payload, compiler = compileSchema) {
   const system = systemParts.filter(Boolean).join('\n\n');
   const autoModeFormat = detectAutoModeFormat(system);
   const clientSystemProvenance = anthropicSystemBlockEvidence(payload.system);
-  return {
+  const normalized = {
     protocol: 'anthropic',
     model: payload.model,
     system,
@@ -528,6 +528,8 @@ function* normalizeAnthropicSteps(payload, compiler = compileSchema) {
     autoMode: Boolean(autoModeFormat),
     autoModeFormat
   };
+  if (claudeAutoSetupSource(normalized)) normalized.claudeAutoSetup = true;
+  return normalized;
 }
 
 // Chat-specific wire compatibility stays at this boundary; other protocols

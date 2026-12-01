@@ -348,6 +348,35 @@ function classifierBillingPrefix(normalized) {
   return { end: blocks[0].length + 1, blocks };
 }
 
+function claudeAutoSetupSource(normalized) {
+  // The CLI's setup proposal is a separate side query, not a tool-safety
+  // verdict. Identify its source block and output contract independently of
+  // the main conversation template or the CLI release number.
+  if (normalized?.protocol !== 'anthropic' || normalized.autoMode || normalized.tools?.length) return null;
+  const source = anthropicSystemBlocks(normalized);
+  if (!source || !CLAUDE_CLASSIFIER_BILLING.test(source.blocks[0])) return null;
+  const policy = spans.matchingView(source.blocks[1]).text;
+  if (!/^You transform a mechanically-gathered recon block into a JSON\s+proposal for the user's auto-mode configuration\./.test(policy)) return null;
+  for (const heading of [
+    '## What goes in `environment`',
+    '## What goes in `allow` / `soft_deny` / `hard_deny`',
+    '## What goes in `remove_from_permissions_allow`',
+    '## What goes in `notes`'
+  ]) if (!policy.split('\n').some(line => line.trim() === heading)) return null;
+  // Some CLI providers omit output_config after a capability check. The
+  // complete setup instructions still identify that path; when a schema is
+  // present, its actual fields must agree with the proposal contract.
+  const schema = normalized.structuredSchema;
+  if (schema != null) {
+    if (schema.type !== 'object' || !Array.isArray(schema.required)) return null;
+    for (const key of ['environment', 'allow', 'soft_deny', 'hard_deny', 'remove_from_permissions_allow', 'notes']) {
+      if (!schema.required.includes(key) || schema.properties?.[key]?.type !== 'array'
+        || schema.properties[key].items?.type !== 'string') return null;
+    }
+  }
+  return { ...source, end: source.ends[0] + 1 };
+}
+
 function tuiSearchHelperPrefix(normalized) {
   if (normalized?.protocol !== 'anthropic' || normalized.autoMode || normalized.tools?.length
     || normalized.structuredSchema != null) return null;
@@ -388,6 +417,8 @@ function searchSourceEvidence(source) {
 }
 
 function inferClientProfile(normalized, options = {}) {
+  const setup = claudeAutoSetupSource(normalized);
+  if (setup) return claudeAuxiliaryProfile(setup, 'claude-auto-setup-template', '2.1.330');
   const classifier = classifierBillingPrefix(normalized);
   if (classifier) return claudeAuxiliaryProfile(classifier, 'claude-auto-mode-system-template');
   const helper = tuiSearchHelperPrefix(normalized);
@@ -566,6 +597,12 @@ function transformInstruction(message, client, record) {
 }
 
 function sanitizeClientIdentity(normalized, options = {}) {
+  const setup = claudeAutoSetupSource(normalized);
+  if (setup) return {
+    normalized: { ...normalized, system: normalized.system.slice(setup.end) },
+    metadata: { profile: claudeAuxiliaryProfile(setup, 'claude-auto-setup-template', '2.1.330'),
+      rules: ['claude-auto-setup-billing-marker'] }
+  };
   const classifier = classifierBillingPrefix(normalized);
   if (classifier) return {
     normalized: { ...normalized, system: normalized.system.slice(classifier.end) },
@@ -664,5 +701,5 @@ function sanitizeClientIdentity(normalized, options = {}) {
   return { normalized: result, metadata: { profile, rules } };
 }
 
-module.exports = { inferClientProfile, sanitizeClientIdentity, sanitizeToolDescription, anthropicSystemBlockEvidence, capturedCodexFramework,
+module.exports = { inferClientProfile, sanitizeClientIdentity, sanitizeToolDescription, anthropicSystemBlockEvidence, claudeAutoSetupSource, capturedCodexFramework,
   localTemplate };

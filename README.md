@@ -1,6 +1,8 @@
-# Antigravity Gateway 2.4.3
+# Antigravity Gateway 2.4.4
 
 将 Google Antigravity API 与 Google Gemini API 接入 Claude Code CLI、Codex CLI、Hermes、Pi 和 dsh，提供 Anthropic Messages、OpenAI Responses、Chat Completions，以及文件和图片接口。
+
+2.4.4 修复 Claude Code CLI `/auto-mode-setup` 的模型调用失败：识别独立配置建议请求，将其内置 `claude-sonnet-5` 路由到同一上游的 Low 辅助模型，并移除已确认属于框架的独立计费标记。用户显式选择的其他模型、完整扫描内容、权限规则和 JSON 配置建议保持不变，无需修改客户端 Auto 设置。扫描仍由 Claude 在本机执行，生成的建议由用户确认后保存。
 
 2.4.3 按实际请求结构、可确认来源的框架片段和每个工具的能力进行兼容转换，客户端版本只作参考。已知模板指纹保留为快捷路径；模板措辞、段落位置或换行变化时，仍分别处理有依据的框架声明，保留用户 SOUL、规则、技能、权限及完整工具契约。
 
