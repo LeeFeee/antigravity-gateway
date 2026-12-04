@@ -1894,6 +1894,57 @@ async function handleDashboardUpdate(req, res, route, service, sendJson) {
   }
 }
 
+function sha256Digest(value) {
+  return crypto.createHash('sha256').update(String(value || ''), 'utf8').digest();
+}
+
+function isDirectLocalDashboardRequest(req) {
+  if (req.headers['x-forwarded-for'] || req.headers['x-forwarded-host'] || req.headers['x-forwarded-proto']
+    || req.headers['forwarded'] || req.headers['cf-connecting-ip'] || req.headers['cf-ray']
+    || req.headers['tailscale-funnel-request'] || req.headers['tailscale-user-login']) {
+    return false;
+  }
+  try {
+    const hostHeader = String(req.headers.host || '').trim();
+    if (!hostHeader) return false;
+    const hostname = new URL(`http://${hostHeader}`).hostname;
+    return isLoopbackHost(hostname);
+  } catch {
+    return false;
+  }
+}
+
+function authorizeDashboardRequest(req, res) {
+  const expectedPass = String(process.env.ANTIGRAVITY_GATEWAY_DASHBOARD_PASSWORD || '').trim();
+  if (!expectedPass) return true;
+  if (process.env.ANTIGRAVITY_GATEWAY_DASHBOARD_AUTH_LOCAL_BYPASS === '1' && isDirectLocalDashboardRequest(req)) {
+    return true;
+  }
+  const expectedUser = String(process.env.ANTIGRAVITY_GATEWAY_DASHBOARD_USER || 'admin').trim() || 'admin';
+  const auth = String(req.headers.authorization || '').trim();
+  const match = auth.match(/^Basic\s+(.+)$/i);
+  if (match) {
+    try {
+      const decoded = Buffer.from(match[1], 'base64').toString('utf8');
+      const colon = decoded.indexOf(':');
+      if (colon > 0) {
+        const user = decoded.slice(0, colon);
+        const pass = decoded.slice(colon + 1);
+        const userOk = crypto.timingSafeEqual(sha256Digest(user), sha256Digest(expectedUser));
+        const passOk = crypto.timingSafeEqual(sha256Digest(pass), sha256Digest(expectedPass));
+        if (userOk && passOk) return true;
+      }
+    } catch { /* reject invalid base64 */ }
+  }
+  sendJson(res, 401, {
+    error: { type: 'dashboard_unauthorized', message: '需要管理员用户名和密码才能访问看板。' }
+  }, {
+    'WWW-Authenticate': 'Basic realm="Antigravity Gateway Dashboard", charset="UTF-8"',
+    'Cache-Control': 'no-store'
+  });
+  return false;
+}
+
 function dashboardAccountPool(requestUrl) {
   const providers = requestUrl.searchParams.getAll('provider');
   // Preserve the persisted discriminator accepted by existing dashboard links.
@@ -1926,6 +1977,7 @@ async function requestHandler(req, res) {
       sendJson(res, 403, { error: { type: 'dashboard_local_only', message: 'Token 看板仅允许从网关所在设备或 ANTIGRAVITY_GATEWAY_DASHBOARD_ALLOW 所列来源访问。' } });
       return;
     }
+    if (!authorizeDashboardRequest(req, res)) return;
     if (req.method === 'GET' && route === '/dashboard') {
       const body = dashboardHtml();
       res.writeHead(200, {
