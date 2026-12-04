@@ -255,11 +255,14 @@ function pathFlavor(value) {
   return value.startsWith('/') ? path.posix : null;
 }
 const absolutePath = value => Boolean(pathFlavor(value));
-const textPath = value => {
-  const flavor = pathFlavor(value);
-  return Boolean(flavor && (TEXT_EXTENSIONS.has(flavor.extname(value).toLowerCase())
-    || /^(?:README|LICENSE|Dockerfile|Makefile|\.gitignore|\.env)$/i.test(flavor.basename(value))));
-};
+// Pi runs on Windows, whose file tools accept drive-absolute (C:/..., C:\...),
+// home-relative (~/...) and session-relative paths. The compact native
+// parameter view must replay those calls instead of rejecting the whole
+// request with invalid_tool_arguments. fromNative keeps its native gate.
+const clientPath = value => typeof value === 'string' && value.length > 0 && !value.includes(String.fromCharCode(0));
+const posixView = value => value.split(String.fromCharCode(92)).join('/');
+const textPath = value => clientPath(value) && (TEXT_EXTENSIONS.has(path.posix.extname(posixView(value)).toLowerCase())
+  || /^(?:README|LICENSE|Dockerfile|Makefile|\.gitignore|\.env)$/i.test(path.posix.basename(posixView(value))));
 const MCP_JSON_WRAPPER_SCHEMA = {
   type: 'object',
   properties: {
@@ -307,7 +310,7 @@ function toNative(input, rule) {
 }
 
 function fromNative(args, rule) {
-  if (!absolutePath(args.Path)) fail('官方参数视图要求绝对文件路径。');
+  if (!clientPath(args.Path)) fail('官方参数视图要求非空文件路径。');
   if (rule.operation === 'read') {
     const limit = args.EndLine - args.StartLine + 1;
     if (!textPath(args.Path) || !Number.isSafeInteger(args.StartLine) || !Number.isSafeInteger(args.EndLine) || args.StartLine < 1 || limit < 1 || limit > 800) fail('读取范围不属于已验证的文本能力视图，请使用完整兼容工具。');

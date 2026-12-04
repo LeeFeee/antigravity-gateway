@@ -1,0 +1,10 @@
+{
+  "name": "chat-replay-thought-signatures-request",
+  "file": "src/protocol.js",
+  "operations": [
+    {
+      "anchor": "      if (Array.isArray(message.tool_calls)) {\n        for (const call of message.tool_calls) {\n          const custom = call.type === 'custom', name = custom ? call.custom.name : call.function.name;\n          const input = custom ? call.custom.input : call.function.arguments;\n          combined += `\\n[ASSISTANT_TOOL_CALL id=${call.id} name=${name}]\\n${input}`;\n          parts.push(toolCallPart(call.id, name, custom ? { input } : parseJsonValue(input), undefined, custom ? 'custom' : 'function'));\n        }\n      }",
+      "replacement": "      // OpenAI-completions clients replay Gemini thought signatures as\n      // reasoning_details entries keyed by tool_call id. Map them back onto the\n      // functionCall parts so the native Antigravity history stays valid; the\n      // upstream rejects unsigned historical function calls on Gemini 3+.\n      const replaySignatures = new Map();\n      if (Array.isArray(message.reasoning_details)) {\n        for (const detail of message.reasoning_details) {\n          if (detail?.type === 'reasoning.encrypted' && typeof detail.id === 'string' && detail.id\n            && typeof detail.data === 'string' && detail.data) replaySignatures.set(detail.id, detail.data);\n        }\n      }\n      if (Array.isArray(message.tool_calls)) {\n        for (const call of message.tool_calls) {\n          const custom = call.type === 'custom', name = custom ? call.custom.name : call.function.name;\n          const input = custom ? call.custom.input : call.function.arguments;\n          combined += `\\n[ASSISTANT_TOOL_CALL id=${call.id} name=${name}]\\n${input}`;\n          parts.push(toolCallPart(call.id, name, custom ? { input } : parseJsonValue(input),\n            replaySignatures.get(call.id), custom ? 'custom' : 'function'));\n        }\n      }"
+    }
+  ]
+}

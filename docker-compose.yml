@@ -1,0 +1,46 @@
+name: antigravity-gateway2
+
+services:
+  gateway:
+    build: .
+    image: antigravity-gateway:2.3.0
+    container_name: antigravity-gateway2
+    restart: unless-stopped
+    ports:
+      - "19897:9897"
+      # OAuth 回调端口，仅绑定到宿主机回环地址
+      - "127.0.0.1:51121:51121"
+    environment:
+      NODE_ENV: production
+      TZ: Asia/Shanghai
+      ANTIGRAVITY_GATEWAY_HOST: 0.0.0.0
+      ANTIGRAVITY_GATEWAY_PORT: "9897"
+      ANTIGRAVITY_GATEWAY_CONFIG_DIR: /data
+      ANTIGRAVITY_GATEWAY_API_KEY: ${ANTIGRAVITY_GATEWAY_API_KEY:?请在 .env 中设置 ANTIGRAVITY_GATEWAY_API_KEY}
+      ANTIGRAVITY_GATEWAY_MAX_CONCURRENCY: "60"
+      # 端口映射后请求源 IP 是 docker 网桥地址，非 loopback；放行私有网段及 Tailscale CGNAT 网段访问 dashboard
+      ANTIGRAVITY_GATEWAY_DASHBOARD_ALLOW: 192.168.0.0/16,172.16.0.0/12,10.0.0.0/8,100.64.0.0/10
+      ANTIGRAVITY_GATEWAY_CORS_ORIGIN: ${ANTIGRAVITY_GATEWAY_CORS_ORIGIN:-}
+      ANTIGRAVITY_GATEWAY_DASHBOARD_USER: ${ANTIGRAVITY_GATEWAY_DASHBOARD_USER:-admin}
+      ANTIGRAVITY_GATEWAY_DASHBOARD_PASSWORD: ${ANTIGRAVITY_GATEWAY_DASHBOARD_PASSWORD:-}
+      ANTIGRAVITY_GATEWAY_DASHBOARD_AUTH_LOCAL_BYPASS: ${ANTIGRAVITY_GATEWAY_DASHBOARD_AUTH_LOCAL_BYPASS:-0}
+      # OAuth 客户端元数据（取自官方 agy 客户端）：请在本目录 .env 中设置，勿提交真实值
+      ANTIGRAVITY_GOOGLE_CLIENT_ID: ${ANTIGRAVITY_GOOGLE_CLIENT_ID:-}
+      ANTIGRAVITY_GOOGLE_CLIENT_SECRET: ${ANTIGRAVITY_GOOGLE_CLIENT_SECRET:-}
+      NODE_USE_ENV_PROXY: "1"
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      HTTP_PROXY: ${HTTP_PROXY:-}
+      NO_PROXY: localhost,127.0.0.1,::1
+      AGY_IMPORTS_DIR: /imports
+    volumes:
+      - agy2-data:/data
+      - ./imports:/imports:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  agy2-data:
+    name: antigravity-gateway2-data

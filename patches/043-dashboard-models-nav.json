@@ -1,0 +1,22 @@
+{
+  "name": "dashboard-models-nav",
+  "file": "src/dashboard.html",
+  "operations": [
+    {
+      "anchor": ".is-capturing.capture-canvas .card{border-color:var(--line);box-shadow:none}",
+      "replacement": ".is-capturing .models-nav{visibility:hidden!important}.is-capturing.capture-canvas .card{border-color:var(--line);box-shadow:none}"
+    },
+    {
+      "anchor": "<button class=\"button share-action\" id=\"shareDashboard\">生成图片</button>",
+      "replacement": "<a class=\"button models-nav\" href=\"/dashboard/models\" style=\"text-decoration:none;display:inline-flex;align-items:center\">模型管理</a><button class=\"button share-action\" id=\"shareDashboard\">生成图片</button>"
+    },
+    {
+      "anchor": "      const deleteAction='<button class=\"account-action danger\" type=\"button\" data-account-action=\"delete\" data-account-id=\"'+esc(a.id)+'\" data-account-provider=\"'+esc(a.providerType||'cloudcode')+'\" data-account-label=\"'+esc(a.email||a.id)+'\">删除账号</button>';",
+      "replacement": "      const deleteAction='<button class=\"account-action danger\" type=\"button\" data-account-action=\"delete\" data-account-id=\"'+esc(a.id)+'\" data-account-provider=\"'+esc(a.providerType||'cloudcode')+'\" data-account-label=\"'+esc(a.email||a.id)+'\">删除账号</button>';\n      const modelsAction='<a class=\"account-action models-nav\" style=\"text-decoration:none;display:inline-flex;align-items:center;justify-content:center\" href=\"/dashboard/models?account='+encodeURIComponent(a.id)+'\">模型</a>';"
+    },
+    {
+      "anchor": "+deleteAction+'</div></div>'+geminiActions+initializationNote+health+'<div class=\"quota-groups\">'+groups+'</div></div>'",
+      "replacement": "+toggleAction+modelsAction+deleteAction+'</div></div>'+geminiActions+initializationNote+health+'<div class=\"quota-groups\">'+groups+'</div></div>'"
+    }
+  ]
+}

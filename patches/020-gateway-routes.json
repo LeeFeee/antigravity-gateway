@@ -1,0 +1,30 @@
+{
+  "name": "gateway-routes-and-update-service",
+  "file": "antigravity-gateway.js",
+  "operations": [
+    {
+      "anchor": "const { UsageStore } = require('./src/usage-store');",
+      "replacement": "const { UsageStore } = require('./src/usage-store');\nconst { UpdateService, handleDashboardUpdate } = require('./src/update-service');"
+    },
+    {
+      "anchor": "const MEDIA_STORE = new MediaStore({ directory: path.join(CONFIG_DIR, 'media'), ...localMediaOptions({ configDir: CONFIG_DIR }) });",
+      "replacement": "const UPDATE_SERVICE = new UpdateService({\n  configDir: CONFIG_DIR, gatewayVersion: GATEWAY_VERSION, apiKey: API_KEY,\n  dashboardAuths: [DASHBOARD_ACCOUNT_AUTH, DASHBOARD_GEMINI_AUTH]\n});\nUPDATE_SERVICE.startTimer();\nconst MEDIA_STORE = new MediaStore({ directory: path.join(CONFIG_DIR, 'media'), ...localMediaOptions({ configDir: CONFIG_DIR }) });"
+    },
+    {
+      "anchor": "    if (await handleDashboardAccountAuth(req, res, route, DASHBOARD_GEMINI_AUTH, sendJson)) return;\n    const accountRecheckMatch",
+      "replacement": "    if (await handleDashboardAccountAuth(req, res, route, DASHBOARD_GEMINI_AUTH, sendJson)) return;\n    if (route.startsWith('/dashboard/update')) {\n      handleDashboardUpdate(req, res, route, UPDATE_SERVICE, sendJson);\n      return;\n    }\n    const accountRecheckMatch"
+    },
+    {
+      "anchor": "    if (req.method === 'DELETE' && accountDeleteMatch) {\n      try {\n        const accountId = decodeURIComponent(accountDeleteMatch[1]);\n        const pool = dashboardAccountPool(requestUrl, accountId);\n        const result = pool.removeAccount(accountId);\n        invalidateModelCaches();\n        sendJson(res, 200, result, { 'Cache-Control': 'no-store' });\n      } catch (error) {\n        sendJson(res, Number(error?.status) || 500, {\n          error: { type: error?.code || 'account_delete_failed', message: error?.message || '账号删除失败。' }\n        }, { 'Cache-Control': 'no-store' });\n      }\n      return;\n    }\n",
+      "replacement": "    if (req.method === 'DELETE' && accountDeleteMatch) {\n      try {\n        const accountId = decodeURIComponent(accountDeleteMatch[1]);\n        const pool = dashboardAccountPool(requestUrl, accountId);\n        const result = pool.removeAccount(accountId);\n        invalidateModelCaches();\n        sendJson(res, 200, result, { 'Cache-Control': 'no-store' });\n      } catch (error) {\n        sendJson(res, Number(error?.status) || 500, {\n          error: { type: error?.code || 'account_delete_failed', message: error?.message || '账号删除失败。' }\n        }, { 'Cache-Control': 'no-store' });\n      }\n      return;\n    }\n    const accountEnabledMatch = route.match(/^\\/dashboard\\/accounts\\/([^/]+)\\/enabled$/);\n    if (req.method === 'POST' && accountEnabledMatch) {\n      try {\n        const accountId = decodeURIComponent(accountEnabledMatch[1]);\n        const pool = dashboardAccountPool(requestUrl, accountId);\n        const body = await readJson(req);\n        if (typeof body?.enabled !== 'boolean') throw new GatewayError('enabled 必须是布尔值。', { code: 'account_enabled_invalid', status: 400 });\n        if (!pool.store.list().some((account) => account.id === accountId)) throw new GatewayError('账号不存在或已被删除。', { code: 'account_not_found', status: 404 });\n        pool.store.update(accountId, { enabled: body.enabled });\n        pool.reload();\n        const status = pool.status().find((item) => item.id === accountId) || { id: accountId, enabled: body.enabled };\n        sendJson(res, 200, status, { 'Cache-Control': 'no-store' });\n      } catch (error) {\n        const routeStatus = Number(error?.status);\n        sendJson(res, Number.isInteger(routeStatus) && routeStatus >= 400 && routeStatus <= 599 ? routeStatus : 500, {\n          error: { type: error?.code || 'account_enabled_failed', message: error?.message || '账号启停失败。' }\n        }, { 'Cache-Control': 'no-store' });\n      }\n      return;\n    }"
+    },
+    {
+      "anchor": "function dashboardAccountPool(requestUrl) {",
+      "replacement": "async function handleDashboardUpdate(req, res, route, service, sendJson) {\n  const headers = { 'Cache-Control': 'no-store' };\n  try {\n    if (req.method === 'GET' && route === '/dashboard/update/status') {\n      sendJson(res, 200, service.status(), headers);\n    } else if (req.method === 'POST' && route === '/dashboard/update/check') {\n      sendJson(res, 200, await service.check(), headers);\n    } else if (req.method === 'POST' && route === '/dashboard/update/settings') {\n      const body = await readJson(req);\n      sendJson(res, 200, service.updateSettings(body || {}), headers);\n    } else if (req.method === 'POST' && route === '/dashboard/update/run') {\n      const result = await service.run({ trigger: 'manual' });\n      sendJson(res, 200, result, headers);\n      if (result.updated) service.activateAndRestart();\n    } else {\n      sendJson(res, 405, { error: { type: 'method_not_allowed', message: '更新接口只支持列出的方法。' } }, headers);\n    }\n  } catch (error) {\n    sendJson(res, Number(error?.status) || 500, {\n      error: { type: 'update_failed', message: error?.message || '更新请求失败。' }\n    }, headers);\n  }\n}\n\nfunction dashboardAccountPool(requestUrl) {"
+    },
+    {
+      "anchor": "if (route === '/dashboard' || route === '/dashboard/data' || route.startsWith('/dashboard/assets/') || route.startsWith('/dashboard/accounts/')) {",
+      "replacement": "if (route === '/dashboard' || route === '/dashboard/data' || route.startsWith('/dashboard/update') || route.startsWith('/dashboard/assets/') || route.startsWith('/dashboard/accounts/')) {"
+    }
+  ]
+}

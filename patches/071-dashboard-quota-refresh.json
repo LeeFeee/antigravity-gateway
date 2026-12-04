@@ -1,0 +1,30 @@
+{
+  "name": "dashboard-quota-refresh-buttons",
+  "file": "src/dashboard.html",
+  "operations": [
+    {
+      "anchor": "aria-controls=\"accounts\">额度概览</button></div></div><div class=\"card-body account-stack\" id=\"accounts\">",
+      "replacement": "aria-controls=\"accounts\">额度概览</button><button class=\"quota-view-toggle\" id=\"refreshAllQuotas\" type=\"button\">一键刷新额度</button></div></div><div class=\"card-body account-stack\" id=\"accounts\">"
+    },
+    {
+      "anchor": "  function renderAccounts(){\n    const rows=DATA.accounts||[];\n    if(!rows.length){$('accounts').innerHTML='<div class=\"empty\">账号池中暂无可展示账号</div>';return}",
+      "replacement": "  function renderAccounts(){\n    const rows=DATA.accounts||[],enabledRows=rows.filter((a)=>a.enabled!==false),batchBtn=$('refreshAllQuotas');\n    if(batchBtn&&!batchBtn.dataset.busy){batchBtn.disabled=!enabledRows.length;batchBtn.title=enabledRows.length?'强制刷新全部 '+enabledRows.length+' 个开启账号的额度（已关闭账号自动跳过）':'暂无开启的账号可刷新额度'}\n    if(!rows.length){$('accounts').innerHTML='<div class=\"empty\">账号池中暂无可展示账号</div>';return}"
+    },
+    {
+      "anchor": "    if(provider==='gemini'&&['initialize','reauthorize'].includes(action)){",
+      "replacement": "    if(action==='refresh-quota'){const orig=button.textContent;button.disabled=true;button.textContent='刷新中…';\n      try{const response=await fetch('/dashboard/accounts/'+encodeURIComponent(id)+'/refresh-quota?provider='+encodeURIComponent(provider),{method:'POST',headers:{accept:'application/json'},cache:'no-store'});\n      const body=await response.json().catch(()=>({}));\n      if(!response.ok)throw new Error(body?.error?.message||('HTTP '+response.status));\n      showToast('已刷新账号额度：'+label);await load();\n      }catch(error){showToast('刷新额度失败：'+(error?.message||'请稍后重试'));await load()}\n      finally{if(button.isConnected){button.disabled=false;button.textContent=orig}}return}\n    if(provider==='gemini'&&['initialize','reauthorize'].includes(action)){"
+    },
+    {
+      "anchor": "$('accounts').addEventListener('click',handleAccountAction);",
+      "replacement": "$('accounts').addEventListener('click',handleAccountAction);$('refreshAllQuotas').addEventListener('click',async()=>{const button=$('refreshAllQuotas');if(button.disabled||button.dataset.busy)return;button.dataset.busy='1';button.disabled=true;button.textContent='刷新中…';try{const response=await fetch('/dashboard/accounts/refresh-quota',{method:'POST',headers:{accept:'application/json'},cache:'no-store'});const body=await response.json().catch(()=>({}));if(!response.ok)throw new Error(body?.error?.message||('HTTP '+response.status));const parts=[];if(!body.totalEnabled)parts.push('暂无开启的账号可刷新');else parts.push('已刷新 '+body.refreshed+'/'+body.totalEnabled+' 个开启账号额度');if(body.skippedDisabled)parts.push('跳过停用 '+body.skippedDisabled);if(body.skippedUnhealthy)parts.push('跳过异常 '+body.skippedUnhealthy);if(body.failed)parts.push('失败 '+body.failed);showToast(parts.join(' · '));await load()}catch(error){showToast('一键刷新额度失败：'+(error?.message||'请稍后重试'))}finally{delete button.dataset.busy;button.textContent='一键刷新额度';const hasEnabled=(DATA?.accounts||[]).some((a)=>a.enabled!==false);button.disabled=!hasEnabled}});"
+    },
+    {
+      "anchor": "      const deleteAction='<button class=\"account-action danger\" type=\"button\" data-account-action=\"delete\" data-account-id=\"'+esc(a.id)+'\" data-account-provider=\"'+esc(a.providerType||'cloudcode')+'\" data-account-label=\"'+esc(a.email||a.id)+'\">删除账号</button>';",
+      "replacement": "      const deleteAction='<button class=\"account-action danger\" type=\"button\" data-account-action=\"delete\" data-account-id=\"'+esc(a.id)+'\" data-account-provider=\"'+esc(a.providerType||'cloudcode')+'\" data-account-label=\"'+esc(a.email||a.id)+'\">删除账号</button>';\n      const refreshQuotaAction='<button class=\"account-action\" type=\"button\" data-account-action=\"refresh-quota\" data-account-id=\"'+esc(a.id)+'\" data-account-provider=\"'+esc(a.providerType||'cloudcode')+'\" title=\"刷新该账号额度快照\">刷新额度</button>';"
+    },
+    {
+      "anchor": "+toggleAction+modelsAction+deleteAction+'</div></div>'+geminiActions+initializationNote+health+'<div class=\"quota-groups\">'+groups+'</div></div>'",
+      "replacement": "+toggleAction+refreshQuotaAction+modelsAction+deleteAction+'</div></div>'+geminiActions+initializationNote+health+'<div class=\"quota-groups\">'+groups+'</div></div>'"
+    }
+  ]
+}
