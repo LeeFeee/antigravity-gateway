@@ -209,6 +209,9 @@ class UpdateService {
       const release = path.join(this.releasesDir, `v${version}`);
       fs.rmSync(release, { recursive: true, force: true });
       fs.renameSync(path.join(staging, inner), release);
+      // 上游源码包不含 node_modules；release 必须自带可解析的依赖，
+      // 否则新版本一旦 require 基线未暴露的包就会启动崩溃并回滚。
+      this.syncDependencies(release);
       // 注入本地运行时模块（不在上游源码中）
       for (const name of LOCAL_MODULES) {
         fs.copyFileSync(path.join(this.localSrc, name), path.join(release, 'src', name));
@@ -242,6 +245,33 @@ class UpdateService {
     } finally {
       fs.rmSync(staging, { recursive: true, force: true });
       fs.rmSync(tarball, { force: true });
+    }
+  }
+
+  // 依赖对齐：先从基线镜像复制现有 node_modules（离线可用），
+  // 再在 package.json 声明了依赖时尽力 npm install 补齐基线没有的
+  // 新增包或版本升级；npm 失败不阻断更新（保留复制结果），
+  // 若依赖仍缺失，supervisor 健康验证会自动回滚到旧版本。
+  syncDependencies(release) {
+    const target = path.join(release, 'node_modules');
+    const baseModules = path.join(this.baseDir, 'node_modules');
+    if (fs.existsSync(baseModules) && !fs.existsSync(target)) {
+      fs.cpSync(baseModules, target, { recursive: true });
+      this.log('[Antigravity Gateway Update] 已从基线同步 node_modules。');
+    }
+    let dependencies = {};
+    try {
+      const manifest = JSON.parse(fs.readFileSync(path.join(release, 'package.json'), 'utf8'));
+      dependencies = manifest.dependencies || {};
+    } catch { /* 无法读取清单时跳过 npm 对齐 */ }
+    if (!Object.keys(dependencies).length) return;
+    try {
+      execFileSync('npm', ['install', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'], {
+        cwd: release, timeout: 300000, stdio: 'pipe'
+      });
+      this.log('[Antigravity Gateway Update] npm install 依赖对齐完成。');
+    } catch (error) {
+      this.log(`[Antigravity Gateway Update] npm install 失败，保留基线依赖继续：${error.message}`);
     }
   }
 

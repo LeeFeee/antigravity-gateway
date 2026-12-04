@@ -123,6 +123,40 @@ test('run: 完整安装（下载→解压→打补丁→覆盖层→激活→jou
   assert.equal(state.status, 'done');
 });
 
+test('run: 安装时从基线同步 node_modules 到 release', async () => {
+  const configDir = tempDir();
+  // 基线里放一个假依赖包，安装后 release 必须能在自身目录下解析到它
+  const service = makeService({ configDir });
+  const baseModules = path.join(service.baseDir, 'node_modules', 'html2canvas', 'dist');
+  fs.mkdirSync(baseModules, { recursive: true });
+  fs.writeFileSync(path.join(baseModules, 'html2canvas.min.js'), '/* fake html2canvas */');
+  const result = await service.run();
+  assert.equal(result.updated, true);
+  const current = fs.readFileSync(service.currentFile, 'utf8').trim();
+  assert.ok(
+    fs.existsSync(path.join(current, 'node_modules', 'html2canvas', 'dist', 'html2canvas.min.js')),
+    'release 应包含从基线复制过来的 node_modules'
+  );
+});
+
+// fixture 的 package.json 无 dependencies：syncDependencies 必须完全跳过 npm，
+// 不会在测试环境里尝试真实网络安装（node_modules 也不应被凭空创建）。
+test('run: 无依赖清单时不执行 npm install', async () => {
+  const configDir = tempDir();
+  const service = makeService({ configDir });
+  const original = service.runTar;
+  // 借用 runTar 的调用记录探测不到 npm（它是独立 execFileSync），
+  // 改为监视 child_process：直接观察结果即可——无依赖时 release 不应出现
+  // node_modules 目录（fixture 基线也没有 node_modules）。
+  await service.run();
+  const current = fs.readFileSync(service.currentFile, 'utf8').trim();
+  assert.ok(current.endsWith('v2.0.0'));
+  assert.equal(
+    fs.existsSync(path.join(current, 'node_modules')), false,
+    '无依赖清单且基线无 node_modules 时不应创建 node_modules'
+  );
+});
+
 test('run: 无新版本时不安装', async () => {
   const configDir = tempDir();
   const service = makeService({ configDir, baseVersion: '2.0.0' });
