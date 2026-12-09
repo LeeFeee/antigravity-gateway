@@ -244,7 +244,7 @@ function recognizedRule(tool, normalized, options) {
   return capability ? { ...capability, client: 'file-capability' } : null;
 }
 
-const TEXT_EXTENSIONS = new Set(['.txt', '.md', '.mdx', '.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.json', '.jsonl', '.yaml', '.yml', '.toml', '.xml', '.html', '.css', '.scss', '.py', '.go', '.rs', '.c', '.h', '.cpp', '.hpp', '.java', '.kt', '.sh', '.bash', '.zsh', '.sql', '.csv', '.log', '.ini', '.conf', '.env', '.svg']);
+const TEXT_EXTENSIONS = new Set(['.txt', '.md', '.mdx', '.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.json', '.jsonl', '.yaml', '.yml', '.toml', '.xml', '.html', '.css', '.scss', '.py', '.go', '.rs', '.c', '.h', '.cpp', '.hpp', '.java', '.kt', '.sh', '.bash', '.zsh', '.sql', '.csv', '.log', '.ini', '.conf', '.env', '.svg', '.vue', '.svelte', '.astro', '.php', '.rb', '.swift', '.dart', '.lua', '.scala', '.groovy', '.gradle', '.properties', '.cs', '.fs', '.fsx', '.vb', '.pl', '.pm', '.r', '.jl', '.ex', '.exs', '.erl', '.hrl', '.hs', '.clj', '.cljs', '.elm', '.nim', '.zig', '.sol', '.bat', '.cmd', '.ps1', '.psm1', '.diff', '.patch', '.cfg', '.config', '.graphql', '.gql', '.proto', '.tf', '.tfvars', '.hcl', '.nix', '.mk', '.cmake', '.asm', '.s', '.rst', '.adoc', '.tex', '.srt', '.vtt']);
 function pathFlavor(value) {
   if (typeof value !== 'string' || !value || value.includes('\0')) return null;
   // Classify the remote client's spelling, never the gateway host's OS. Drive
