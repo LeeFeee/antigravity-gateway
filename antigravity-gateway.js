@@ -351,7 +351,14 @@ async function resolveModel(requested, { preferFast = false, identity } = {}) {
   if (preferFast && requested === 'claude-sonnet-5') return UPSTREAMS.classifierModel(identity);
   const aliases = configuredAliases();
   const original = requested || DEFAULT_MODEL;
-  const mapped = Object.prototype.hasOwnProperty.call(aliases, original) ? aliases[original] : original;
+  let mapped = Object.prototype.hasOwnProperty.call(aliases, original) ? aliases[original] : original;
+  // Codex Desktop sends internal OpenAI helper slugs (e.g. gpt-6-luna for
+  // background titles/summaries and gpt-6.1-terra for background workers).
+  // Route unaliased helper slugs to the matching gateway pool tier.
+  if (!Object.prototype.hasOwnProperty.call(aliases, original)
+    && /^gpt-(?:5\.\d+|6(?:\.\d+)?)-(?:luna|terra)$/i.test(original)) {
+    mapped = /-luna$/i.test(original) ? UPSTREAMS.classifierModel(identity) : DEFAULT_MODEL;
+  }
   // Normal requests preserve the exact client model ID; aliases are opt-in.
   if (requested || !preferFast) {
     return mapped;
@@ -1679,8 +1686,8 @@ async function handleResponses(payload, req, res, signal) {
     ? prepareGeminiResponsesSearch(payload) : prepareAntigravityResponsesSearch(payload);
   const normalized = await normalizeResponsesAsync(search.payload, previous, { signal });
   if (search.serverSearch) normalized.serverSearch = search.serverSearch;
-  const model = await resolveModel(normalized.model);
   const identity = clientSessionIdentity(req, payload, normalized, previous);
+  const model = await resolveModel(normalized.model, { identity });
   gatewayLog(`[Antigravity Gateway] /v1/responses model=${model} requested=${normalized.model || '-'} chars=${JSON.stringify(payload).length} tools=${normalized.tools.length} stream=${normalized.stream} ${identityTrace(identity)}`);
   if (process.env.ANTIGRAVITY_GATEWAY_DEBUG === '1') {
     const customTools = (payload.tools || []).filter((tool) => tool?.type === 'custom');
