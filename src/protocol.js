@@ -655,6 +655,17 @@ function* normalizeChatSteps(payload, compiler = compileSchema, legacyCallIds) {
   };
 }
 
+function hasMatchingPrecedingToolCall(messages, callId) {
+  const id = String(callId || '').trim();
+  if (!id) return false;
+  return messages.some((message) => message?.role === 'assistant'
+    && (message.parts || []).some((part) => part?.type === 'tool_call' && String(part.id || '') === id));
+}
+
+function isCodexDelegationOutput(output) {
+  return /^\s*<codex_delegation\b[\s\S]*<\/codex_delegation>\s*$/i.test(String(output || ''));
+}
+
 function* normalizeResponsesSteps(payload, previousTranscript, compiler = compileSchema) {
   if (payload.parallel_tool_calls != null && typeof payload.parallel_tool_calls !== 'boolean') {
     throw new GatewayError('parallel_tool_calls 必须是布尔值。', { code: 'invalid_request_error', status: 400 });
@@ -701,13 +712,22 @@ function* normalizeResponsesSteps(payload, previousTranscript, compiler = compil
     else if (item?.type === 'function_call_output' || item?.type === 'custom_tool_call_output' || item?.type === 'computer_call_output') {
       const output = toolResultContent(item.output, 'responses');
       const nested = internalPartsFromContent(item.output, 'responses', { toolReceipt: true });
-      messages.push({
-        role: 'user',
-        text: `[CLIENT_TOOL_RESULT id=${item.call_id || ''}]\n${output}`,
-        parts: [toolResultPart(item.call_id, output, '', item.is_error === true || item.isError === true,
-          nested.filter(part => part.type === 'media'), nested.filter(part => part.type === 'tool_reference').map(part => part.name),
-          toolResultSegments(item.output, 'responses'))]
-      });
+      if (item?.type === 'function_call_output' && !hasMatchingPrecedingToolCall(messages, item.call_id) && isCodexDelegationOutput(output)) {
+        const mediaParts = nested.filter(part => part.type === 'media');
+        messages.push({
+          role: 'user',
+          text: output,
+          parts: [...(output ? [{ type: 'text', text: output }] : []), ...mediaParts]
+        });
+      } else {
+        messages.push({
+          role: 'user',
+          text: `[CLIENT_TOOL_RESULT id=${item.call_id || ''}]\n${output}`,
+          parts: [toolResultPart(item.call_id, output, '', item.is_error === true || item.isError === true,
+            nested.filter(part => part.type === 'media'), nested.filter(part => part.type === 'tool_reference').map(part => part.name),
+            toolResultSegments(item.output, 'responses'))]
+        });
+      }
     } else if (item?.type === 'function_call' || item?.type === 'custom_tool_call') {
       const id = item.call_id || item.id || '';
       const name = responseToolKey(item.name, item.namespace);
