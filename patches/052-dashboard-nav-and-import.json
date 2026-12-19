@@ -1,0 +1,18 @@
+{
+  "name": "dashboard-nav-and-import",
+  "file": "src/dashboard.html",
+  "operations": [
+    {
+      "anchor": "<select class=\"select\" id=\"accountFilter\" aria-label=\"账号筛选\"><option value=\"all\">全部账号</option></select><a class=\"button models-nav\" href=\"/dashboard/models\"",
+      "replacement": "<select class=\"select\" id=\"accountFilter\" aria-label=\"账号筛选\"><option value=\"all\">全部账号</option></select><a class=\"button models-nav\" href=\"/dashboard/logs\" style=\"text-decoration:none;display:inline-flex;align-items:center\">调用日志</a><a class=\"button models-nav\" href=\"/dashboard/models\""
+    },
+    {
+      "anchor": "<button class=\"quota-view-toggle\" id=\"quotaViewToggle\" type=\"button\" aria-pressed=\"false\" aria-controls=\"accounts\">额度概览</button>",
+      "replacement": "<button class=\"auth-button add\" id=\"openAccountImport\" type=\"button\" aria-haspopup=\"dialog\" aria-controls=\"accountImportDialog\">导入 / 高级添加</button><button class=\"quota-view-toggle\" id=\"quotaViewToggle\" type=\"button\" aria-pressed=\"false\" aria-controls=\"accounts\">额度概览</button>"
+    },
+    {
+      "anchor": "<script src=\"/dashboard/assets/account-auth.js\"></script>\n</body>\n</html>",
+      "replacement": "<script src=\"/dashboard/assets/account-auth.js\"></script>\n<script src=\"/dashboard/accounts/import/ui.js\"></script>\n</body>\n</html>"
+    }
+  ]
+}

@@ -277,28 +277,33 @@ class AccountPool {
 
   canUseFallback() { return false; }
 
-  noAccountError(model = '', { service = '' } = {}) {
+  noAccountError(model = '', { service = '', effectiveModel = '' } = {}) {
+    const effModel = effectiveModel || model;
     const entries = [...this.entries.values()];
     const quotaProtected = entries.some((entry) => entry.account.enabled !== false
+      && (!effModel || !this.modelStore || this.modelStore.isAllowedOnAccount(entry.account.id, effModel, model))
       && this.quotaManager?.isQuotaProtected?.(entry.account.id, model));
     const now = this.now();
     const states = {};
     const modelCooldowns = [];
     const knownSupporters = this.modelSupporters.get(model);
+    const passthroughCustom = Boolean(this.modelStore?.isDirectCustomModel?.(effModel) && !knownSupporters?.size);
     for (const entry of entries) {
       // Describe the same model/catalog gates used by isEntryEligible. General
       // account health alone does not explain a model-specific exclusion.
+      const allowedOnAccount = !effModel || !this.modelStore || this.modelStore.isAllowedOnAccount(entry.account.id, effModel, model);
       const supportsModel = !model || (service === 'web-search'
         ? entry.provider.webSearchModelCatalog?.().includes(model) === true
-        : (!knownSupporters?.size || knownSupporters.has(entry.account.id))
-          && (!(entry.supportedModels instanceof Set) || entry.supportedModels.has(model)));
+        : passthroughCustom || ((!knownSupporters?.size || knownSupporters.has(entry.account.id))
+          && (!(entry.supportedModels instanceof Set) || entry.supportedModels.has(model))));
       const modelCooldownUntil = entry.modelCooldowns.get(model) || 0;
       const state = entry.account.enabled === false ? 'disabled'
         : entry.healthState !== 'available' ? entry.healthState
-          : this.quotaManager?.isQuotaProtected?.(entry.account.id, model) ? 'quota_protected'
-            : !supportsModel ? 'model_unsupported'
-              : entry.cooldownUntil > now ? 'cooldown'
-                : modelCooldownUntil > now ? 'model_cooldown' : 'available';
+          : !supportsModel ? 'model_unsupported'
+            : !allowedOnAccount ? 'model_disabled_on_account'
+              : this.quotaManager?.isQuotaProtected?.(entry.account.id, model) ? 'quota_protected'
+                : entry.cooldownUntil > now ? 'cooldown'
+                  : modelCooldownUntil > now ? 'model_cooldown' : 'available';
       states[state] = (states[state] || 0) + 1;
       if (state === 'model_cooldown') modelCooldowns.push(modelCooldownUntil);
     }
@@ -319,8 +324,13 @@ class AccountPool {
     if (retryAfterSeconds) return Object.assign(new DirectProviderError(`模型 ${model} 的可用账号因上游请求失败暂时冷却，最早 ${retryAfterSeconds} 秒后可重试；冷却不代表账号额度已耗尽。`, {
       code: 'account_pool_unavailable', status: 429
     }), { retryAfterSeconds });
+    const unavailableHint = entries.length && states.model_unsupported === entries.length
+      ? '账号池的模型目录不支持该模型。'
+      : states.model_disabled_on_account
+        ? '该模型在可用账号上已被手动屏蔽。'
+        : '';
     return new DirectProviderError(model
-      ? `当前没有可用于模型 ${model} 的 ${this.providerName} 账号。${entries.length && states.model_unsupported === entries.length ? '账号池的模型目录不支持该模型。' : ''}`
+      ? `当前没有可用于模型 ${effModel || model} 的 ${this.providerName} 账号。${unavailableHint}`
       : `当前账号池没有可用的 ${this.providerName} 账号。`, {
       code: 'account_pool_unavailable', status: 429
     });
@@ -561,25 +571,28 @@ class AccountPool {
     return { id, email: account.email || '', deleted: true };
   }
 
-  eligible(model, excluded = new Set(), service = '') {
+  eligible(model, excluded = new Set(), service = '', options = {}) {
     const now = this.now();
-    return [...this.entries.values()].filter((entry) => this.isEntryEligible(entry, model, excluded, now, service));
+    return [...this.entries.values()].filter((entry) => this.isEntryEligible(entry, model, excluded, now, service, options));
   }
 
-  isEntryEligible(entry, model, excluded = new Set(), now = this.now(), service = '') {
+  isEntryEligible(entry, model, excluded = new Set(), now = this.now(), service = '', options = {}) {
+    const effModel = options?.effectiveModel || model;
     const knownSupporters = this.modelSupporters.get(model);
+    const passthroughCustom = Boolean(this.modelStore?.isDirectCustomModel?.(effModel) && !knownSupporters?.size);
     return Boolean(entry
       && entry.account
       && entry.account.enabled !== false
       && this.isAccountHealthy(entry)
       && !excluded.has(entry.account.id)
+      && (!effModel || !this.modelStore || this.modelStore.isAllowedOnAccount(entry.account.id, effModel, model))
       && entry.cooldownUntil <= now
       && (entry.modelCooldowns.get(model) || 0) <= now
       && !this.quotaManager?.isQuotaProtected?.(entry.account.id, model)
       && (service === 'web-search'
         ? entry.provider.webSearchModelCatalog?.().includes(model) === true
-        : (!knownSupporters?.size || knownSupporters.has(entry.account.id))
-          && (!(entry.supportedModels instanceof Set) || entry.supportedModels.has(model)))
+        : passthroughCustom || ((!knownSupporters?.size || knownSupporters.has(entry.account.id))
+          && (!(entry.supportedModels instanceof Set) || entry.supportedModels.has(model))))
     );
   }
 
@@ -701,24 +714,25 @@ class AccountPool {
     return output.concat(this.quotaRanks(model, this.eligible(model, excluded)).map(({ entry }) => entry));
   }
 
-  selectAccount(model, routingKey, excluded, { preferredAccountId = '', allowSticky = true, service = '' } = {}) {
+  selectAccount(model, routingKey, excluded, { preferredAccountId = '', allowSticky = true, service = '', effectiveModel = '' } = {}) {
+    const eligOpts = { effectiveModel };
     if (allowSticky) {
       const now = this.now();
       const preferred = preferredAccountId ? this.entries.get(preferredAccountId) : null;
-      if (preferred && this.isEntryEligible(preferred, model, excluded, now, service)) return preferred;
+      if (preferred && this.isEntryEligible(preferred, model, excluded, now, service, eligOpts)) return preferred;
       const bound = routingKey ? this.sessions.get(routingKey) : null;
       const sticky = bound ? this.entries.get(bound.accountId) : null;
       const active = affinityActive(bound, now);
       // Includes the precomputed quota-protection flag. No quota snapshots, sorting,
       // refresh I/O, or account-list scan occurs during a healthy affinity window.
-      if (active && sticky && this.isEntryEligible(sticky, model, excluded, now, service)) return sticky;
+      if (active && sticky && this.isEntryEligible(sticky, model, excluded, now, service, eligOpts)) return sticky;
       // A helper's quota/catalog eligibility must not invalidate the original
       // planning/answer model's independently valid affinity.
       if (bound && routingKey && !service) this.deleteSession(routingKey);
     }
 
     this.cleanupSessions();
-    const candidates = this.eligible(model, excluded, service);
+    const candidates = this.eligible(model, excluded, service, eligOpts);
     const ranks = this.quotaRanks(model, candidates);
     if (!ranks.length) return null;
     return this.weightedPickWithRanks(ranks);
@@ -735,15 +749,16 @@ class AccountPool {
   async registerResponsesProjection(projection, model, { accountId, ...options } = {}) {
     // Registration belongs to the provider that produced this result. It is
     // local bookkeeping, never a new routing or authentication attempt.
+    const upstreamModel = this.modelStore?.resolveModelId?.(model)?.upstreamModel || model;
     const entry = this.entries.get(String(accountId || ''));
     if (!entry || !this.isCurrentEntry(entry) || !entry.provider.registerResponsesProjection
-      || !await entry.provider.registerResponsesProjection(projection, model, options)) {
+      || !await entry.provider.registerResponsesProjection(projection, upstreamModel, options)) {
       throw new GatewayError('无法保存服务器搜索响应的原生历史投影。', { code: 'native_projection_unavailable', status: 502 });
     }
   }
 
   async send(normalized, model, options = {}) {
-    if (!this.hasManagedAccounts()) throw this.noAccountError(model);
+    if (!this.hasManagedAccounts()) throw this.noAccountError(model, { effectiveModel: options.effectiveModel });
 
     await this.ensureModelCatalogs(options.signal);
 
@@ -752,7 +767,7 @@ class AccountPool {
     let lastError;
     while (true) {
       if (options.signal?.aborted) throw lastError || options.signal.reason || new Error('请求已取消');
-      const entry = this.selectAccount(model, routingKey, attempted, { allowSticky: attempted.size === 0 });
+      const entry = this.selectAccount(model, routingKey, attempted, { allowSticky: attempted.size === 0, effectiveModel: options.effectiveModel });
       if (!entry) break;
       attempted.add(entry.account.id);
       options.onAccountSelected?.({
@@ -763,6 +778,7 @@ class AccountPool {
       });
       let responseSeen = false;
       let outputDelivered = false;
+      const attemptStartedAt = this.now();
       try {
         const result = await entry.provider.send(normalized, model, {
           ...options,
@@ -786,14 +802,52 @@ class AccountPool {
           entry.lastError = '';
           if (routingKey && options.bindRouting !== false && entry.account.enabled !== false) this.bindSession(routingKey, entry.account.id);
         }
+        this.callLogStore?.recordAttempt?.({
+          attempt: attempted.size,
+          accountId: entry.account.id,
+          accountEmail: entry.account.email,
+          providerType: this.providerType,
+          model,
+          durationMs: this.now() - attemptStartedAt,
+          ok: true,
+          status: 200
+        });
         return { ...result, accountId: entry.account.id };
       } catch (error) {
         if (options.signal?.aborted || error?.name === 'AbortError' || error?.code === 'request_aborted' || error?.code === 'request_timeout') {
+          this.callLogStore?.recordAttempt?.({
+            attempt: attempted.size,
+            accountId: entry.account.id,
+            accountEmail: entry.account.email,
+            providerType: this.providerType,
+            model,
+            durationMs: this.now() - attemptStartedAt,
+            ok: false,
+            status: error?.code === 'request_timeout' ? 504 : 499,
+            category: 'aborted',
+            errorCode: String(error?.code || error?.name || 'request_aborted'),
+            errorMessage: String(error?.message || error || '请求已取消'),
+            errorDetails: String(error?.details || '')
+          });
           throw error;
         }
         lastError = error;
         if (!responseSeen) this.usageStore?.recordUpstream({ accountId: entry.account.id, model, success: false, count: true });
         const category = errorCategory(error);
+        this.callLogStore?.recordAttempt?.({
+          attempt: attempted.size,
+          accountId: entry.account.id,
+          accountEmail: entry.account.email,
+          providerType: this.providerType,
+          model,
+          durationMs: this.now() - attemptStartedAt,
+          ok: false,
+          status: Number(error?.status) || 502,
+          category,
+          errorCode: String(error?.code || ''),
+          errorMessage: String(error?.message || error),
+          errorDetails: String(error?.details || '')
+        });
         if (category === 'capacity') {
           // Explicit Google model capacity is shared upstream availability,
           // not evidence against this account or its signed conversation.
@@ -825,7 +879,7 @@ class AccountPool {
         if (outputDelivered) throw error;
       }
     }
-    throw lastError || this.noAccountError(model);
+    throw lastError || this.noAccountError(model, { effectiveModel: options.effectiveModel });
   }
 
   async searchWeb(request, options = {}) {
@@ -914,6 +968,7 @@ class AccountPool {
       attempted.add(entry.account.id);
       options.onAccountSelected?.({ accountId: entry.account.id, email: entry.account.email, source: entry.account.source || 'managed-account', model, attempt: attempted.size });
       let responseSeen = false;
+      const attemptStartedAt = this.now();
       try {
         const result = await entry.provider.generateImage({ ...request, model }, {
           ...options,

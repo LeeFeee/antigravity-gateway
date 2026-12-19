@@ -1,0 +1,1820 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Antigravity Gateway · 真实模型调用与排障日志中心</title>
+  <style>
+    :root {
+      --page: #f1f1ef;
+      --panel: #f8f8f6;
+      --panel-strong: #ffffff;
+      --surface: #ececea;
+      --surface-2: #dededb;
+      --ink: #20201f;
+      --ink-soft: #2e2e2c;
+      --text: #20201f;
+      --text-soft: #52524e;
+      --muted: #73736e;
+      --line: rgba(24, 24, 23, .09);
+      --line-strong: rgba(24, 24, 23, .16);
+      --success: #2f6b4f;
+      --success-bg: #e6f2ec;
+      --warning: #9a6700;
+      --warning-bg: #f9f0dc;
+      --danger: #b43b34;
+      --danger-bg: #faeae8;
+      --focus: #52524e;
+      --radius: 20px;
+      --shadow: 0 20px 56px rgba(24, 24, 23, .16);
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--page);
+      color: var(--text);
+      color-scheme: light;
+      font: 13px/1.45 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    button, select, input, textarea { font: inherit; color: inherit; }
+    button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, a.button:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+    [hidden] { display: none !important; }
+
+    .shell {
+      width: min(100%, 1400px);
+      margin: 0 auto;
+      padding: 34px 36px 32px;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      flex: 0 0 auto;
+      border-radius: 11px;
+      background: var(--ink);
+      color: var(--panel-strong);
+      font-size: 17px;
+      font-weight: 800;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 650;
+      letter-spacing: -.025em;
+    }
+    .brand p {
+      margin: 2px 0 0;
+      color: var(--muted);
+      font-size: 11px;
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .button, .select, .input {
+      min-height: 36px;
+      padding: 7px 13px;
+      border: 1px solid var(--line-strong);
+      border-radius: 18px;
+      background: var(--panel-strong);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 500;
+      text-decoration: none;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    button.button, .select { cursor: pointer; }
+    .button:hover:not(:disabled), a.button:hover {
+      background: var(--surface);
+      border-color: var(--line-strong);
+    }
+    .button:active:not(:disabled) { transform: translateY(1px); }
+    .button:disabled { opacity: .52; cursor: not-allowed; }
+    .button.primary {
+      border-color: var(--ink);
+      background: var(--ink);
+      color: var(--panel-strong);
+    }
+    .button.primary:hover:not(:disabled) { background: var(--ink-soft); }
+    .button.tail-active {
+      border-color: var(--success);
+      background: var(--success-bg);
+      color: var(--success);
+      font-weight: 650;
+    }
+    .button.danger-outline {
+      border-color: rgba(180, 59, 52, .32);
+      color: var(--danger);
+    }
+    .button.danger-outline:hover:not(:disabled) {
+      background: var(--danger-bg);
+    }
+    .button.danger-solid {
+      border-color: var(--danger);
+      background: var(--danger);
+      color: #fff;
+    }
+
+    .banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      padding: 11px 16px;
+      border-radius: 14px;
+      font-size: 12px;
+    }
+    .banner.show { display: flex; }
+    .banner.error {
+      border: 1px solid rgba(180, 59, 52, .28);
+      background: var(--danger-bg);
+      color: #7d2823;
+    }
+
+    .control-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+      padding: 12px 16px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--panel);
+    }
+    .capture-box {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+    .account-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      position: relative;
+      user-select: none;
+      white-space: nowrap;
+    }
+    .account-toggle input {
+      position: absolute;
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    .account-toggle i {
+      width: 34px;
+      height: 19px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      position: relative;
+      transition: background .16s ease;
+      flex: 0 0 auto;
+    }
+    .account-toggle i::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform .16s ease;
+    }
+    .account-toggle input:checked + i { background: var(--success); }
+    .account-toggle input:checked + i::after { transform: translateX(15px); }
+    .account-toggle input:focus-visible + i {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+    .disk-hint {
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .select-sm {
+      min-height: 30px;
+      padding: 4px 10px;
+      border-radius: 14px;
+      font-size: 11px;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .stat-slab {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 14px 16px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--panel);
+    }
+    .stat-slab span {
+      color: var(--text-soft);
+      font-size: 11px;
+    }
+    .stat-slab strong {
+      font-size: 24px;
+      font-weight: 650;
+      line-height: 1.1;
+      letter-spacing: -.03em;
+      font-variant-numeric: tabular-nums;
+    }
+    .stat-slab strong.warn-num { color: var(--warning); }
+    .stat-slab small {
+      color: var(--muted);
+      font-size: 11px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .toolbar-panel {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+      padding: 12px 16px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--panel);
+    }
+    .segmented {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 18px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+    }
+    .segmented button {
+      min-height: 32px;
+      padding: 6px 14px;
+      border: 0;
+      border-radius: 15px;
+      background: transparent;
+      color: var(--text-soft);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .segmented button:hover { color: var(--text); }
+    .segmented button.active {
+      background: var(--panel-strong);
+      color: var(--ink);
+      font-weight: 650;
+      box-shadow: 0 1px 3px rgba(24, 24, 23, .08);
+    }
+
+    .filter-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+      padding: 11px 14px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--panel);
+    }
+    .filter-input {
+      width: 156px;
+      padding-inline: 12px;
+    }
+    .search-input {
+      min-width: 220px;
+      flex: 1;
+      padding-inline: 14px;
+    }
+
+    .card {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--panel);
+      overflow: hidden;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--line);
+    }
+    .card-head h2 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 650;
+    }
+    .card-head p {
+      margin: 2px 0 0;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      background: var(--panel-strong);
+    }
+    .logs-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    .logs-table th {
+      text-align: left;
+      padding: 10px 14px;
+      background: var(--panel);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      border-bottom: 1px solid var(--line);
+      white-space: nowrap;
+    }
+    .logs-table td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+    .logs-table tbody tr.call-row {
+      cursor: pointer;
+      transition: background .12s ease;
+    }
+    .logs-table tbody tr.call-row:hover {
+      background: #f5f5f2;
+    }
+    .logs-table tbody tr.call-row.is-error {
+      background: #fdf6f5;
+    }
+    .logs-table tbody tr.call-row.is-error:hover {
+      background: #faeae8;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+    }
+    .sub-line {
+      margin-top: 2px;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--text-soft);
+      font-size: 10px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .badge.ok { background: var(--success-bg); color: var(--success); }
+    .badge.warn { background: var(--warning-bg); color: var(--warning); }
+    .badge.danger { background: var(--danger-bg); color: var(--danger); }
+    .badge.proto { background: #e8ecf4; color: #28426b; }
+    .badge.test-src { background: #efe9f6; color: #533478; }
+
+    .summary-snippet {
+      max-width: 360px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--text-soft);
+      font-size: 11px;
+    }
+    .summary-snippet.err-text {
+      color: var(--danger);
+      font-weight: 500;
+    }
+
+    .pagination-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 11px 18px;
+      background: var(--panel);
+      font-size: 11px;
+      color: var(--text-soft);
+    }
+    .btn-xs {
+      min-height: 28px;
+      padding: 4px 10px;
+      border: 1px solid var(--line-strong);
+      border-radius: 14px;
+      background: var(--panel-strong);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .btn-xs:hover:not(:disabled) { background: var(--surface); }
+    .btn-xs:disabled { opacity: .45; cursor: not-allowed; }
+
+    .empty {
+      min-height: 140px;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .footer {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-top: 18px;
+      padding: 4px 2px;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    /* Dialogs */
+    .modal-dialog {
+      width: min(560px, calc(100vw - 28px));
+      max-height: calc(100dvh - 28px);
+      padding: 0;
+      border: 1px solid var(--line-strong);
+      border-radius: 22px;
+      background: var(--panel-strong);
+      color: var(--text);
+      box-shadow: var(--shadow);
+      overflow: auto;
+    }
+    .modal-dialog.detail-dialog {
+      width: min(940px, calc(100vw - 28px));
+    }
+    .modal-dialog::backdrop {
+      background: rgba(24, 24, 23, .56);
+      backdrop-filter: blur(4px);
+    }
+    .dialog-inner {
+      padding: 20px 22px 22px;
+    }
+    .dialog-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+    .dialog-head h2 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 650;
+    }
+    .dialog-head p {
+      margin: 3px 0 0;
+      color: var(--muted);
+      font-size: 11px;
+    }
+    .dialog-close {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1px solid var(--line-strong);
+      background: var(--panel);
+      cursor: pointer;
+      font-size: 16px;
+      line-height: 1;
+      display: grid;
+      place-items: center;
+      flex: 0 0 auto;
+    }
+    .dialog-close:hover { background: var(--surface); }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .meta-cell {
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--panel);
+    }
+    .meta-cell span {
+      display: block;
+      font-size: 10px;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+    .meta-cell b {
+      font-size: 12px;
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+
+    .section-block {
+      margin-top: 14px;
+      padding: 13px 15px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--panel);
+    }
+    .section-block h3 {
+      margin: 0 0 10px;
+      font-size: 13px;
+      font-weight: 650;
+    }
+    .timeline {
+      display: grid;
+      gap: 9px;
+    }
+    .attempt-step {
+      padding: 10px 12px;
+      border-radius: 11px;
+      border: 1px solid var(--line);
+      background: var(--panel-strong);
+    }
+    .attempt-step.failed {
+      border-color: rgba(180, 59, 52, .28);
+      background: #fffafa;
+    }
+    .attempt-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .code-pre {
+      margin: 8px 0 0;
+      padding: 10px 12px;
+      max-height: 240px;
+      overflow: auto;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--panel-strong);
+      font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    details.fold-box {
+      margin-top: 10px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--panel);
+      padding: 10px 13px;
+    }
+    details.fold-box summary {
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 650;
+      color: var(--ink);
+    }
+    .msg-item {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      background: var(--panel-strong);
+      border: 1px solid var(--line);
+    }
+    .msg-role {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+
+    .form-field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .form-field label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-soft);
+    }
+    .form-field select, .form-field input {
+      width: 100%;
+      min-height: 36px;
+      padding: 8px 11px;
+      border: 1px solid var(--line-strong);
+      border-radius: 11px;
+      background: var(--panel);
+      font-size: 12px;
+    }
+    .dialog-error {
+      margin-top: 10px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(180, 59, 52, .28);
+      background: var(--danger-bg);
+      color: #7d2823;
+      font-size: 12px;
+    }
+    .dialog-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+    }
+    .dialog-actions-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: auto;
+    }
+
+    .toast {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      z-index: 120;
+      max-width: min(420px, calc(100vw - 36px));
+      padding: 11px 16px;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: var(--ink);
+      color: var(--panel-strong);
+      box-shadow: 0 16px 38px rgba(24, 24, 23, .2);
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity .18s ease, transform .18s ease;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 1100px) {
+      .shell { padding: 22px 16px; }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .meta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 720px) {
+      .shell { padding: 14px 12px 22px; }
+      .kpi-grid, .meta-grid { grid-template-columns: minmax(0, 1fr); }
+      .filter-input, .search-input { width: 100%; max-width: none; }
+    }
+  </style>
+</head>
+<body>
+<main class="shell">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">L</div>
+      <div>
+        <h1>真实模型调用与排障日志中心</h1>
+        <p id="subtitle">Antigravity Gateway · 正在读取模型调用与排障轨迹…</p>
+      </div>
+    </div>
+    <div class="controls">
+      <a class="button" href="/dashboard">← Token 看板</a>
+      <a class="button" href="/dashboard/models">模型管理</a>
+      <button class="button" id="refreshLogsBtn" type="button">刷新日志</button>
+    </div>
+  </header>
+
+  <div class="banner error" id="errorBanner" role="alert">
+    <span id="errorText"></span>
+    <button class="btn-xs" id="retryLoadBtn" type="button">重试</button>
+  </div>
+
+  <!-- 顶部控制条：正文捕获开关 + 实时尾随 + 导出 + 清理 -->
+  <section class="control-strip" aria-label="采集与尾随控制">
+    <div class="capture-box">
+      <label class="account-toggle" title="开启后额外脱敏记录请求消息、工具参数与模型回复/思考摘要">
+        <input id="captureToggle" type="checkbox">
+        <i></i>
+        <span id="captureToggleText">捕获请求/回复正文</span>
+      </label>
+      <select class="select select-sm" id="maxPreviewSelect" aria-label="单字段预览截断上限" title="单字段预览最大保留字符数">
+        <option value="1000">截断 1,000 字</option>
+        <option value="2000">截断 2,000 字</option>
+        <option value="4000" selected>截断 4,000 字</option>
+        <option value="8000">截断 8,000 字</option>
+        <option value="16000">截断 16,000 字</option>
+      </select>
+      <span class="disk-hint" id="diskStatsHint">日志占用 -- · 默认仅记录元信息与完整报错轨迹（最多 60MB 自动轮转）</span>
+    </div>
+    <div class="controls">
+      <button class="button" id="liveTailBtn" type="button" aria-pressed="false">🟢 实时尾随（Live Tail）</button>
+      <button class="button" id="exportJsonlBtn" type="button">导出 JSONL</button>
+      <button class="button" id="exportCsvBtn" type="button">导出 CSV</button>
+      <button class="button danger-outline" id="openClearLogsBtn" type="button">清理日志</button>
+    </div>
+  </section>
+
+  <!-- 4 张核心统计概览卡 -->
+  <section class="kpi-grid" id="logsKpiGrid" aria-label="筛选范围调用指标概览">
+    <div class="stat-slab">
+      <span>当前筛选总调用数</span>
+      <strong id="kpiTotalCalls">--</strong>
+      <small id="kpiTotalCallsSub">正在统计…</small>
+    </div>
+    <div class="stat-slab">
+      <span>最终成功率</span>
+      <strong id="kpiSuccessRate">--</strong>
+      <small id="kpiSuccessRateSub">成功 -- · 失败 --</small>
+    </div>
+    <div class="stat-slab">
+      <span>触发重试切换次数</span>
+      <strong id="kpiRetryCount">--</strong>
+      <small id="kpiRetryCountSub">多账号自动容灾切换请求数</small>
+    </div>
+    <div class="stat-slab">
+      <span>平均延迟 / 平均 TTFB</span>
+      <strong id="kpiAvgLatency">--</strong>
+      <small id="kpiAvgLatencySub">平均首包 TTFB --</small>
+    </div>
+  </section>
+
+  <!-- 双标签页切换栏 -->
+  <section class="toolbar-panel" aria-label="日志类型标签切换">
+    <div class="segmented" id="logsTabs" role="tablist" aria-label="日志分类">
+      <button type="button" data-tab="calls" class="active" role="tab" aria-selected="true">模型调用日志</button>
+      <button type="button" data-tab="diagnostics" role="tab" aria-selected="false">账号底层诊断日志</button>
+    </div>
+    <span class="disk-hint" id="liveTailStatusText">点击任意调用行可查看多次选号重试步骤与上游原始错误 JSON</span>
+  </section>
+
+  <!-- 标签页 1：模型调用日志 -->
+  <section id="callsSection" aria-label="模型调用日志">
+    <div class="filter-bar" id="callsFilterBar">
+      <select class="select" id="daysFilter" aria-label="时间范围">
+        <option value="all">全部时间</option>
+        <option value="1">最近 24 小时</option>
+        <option value="7">最近 7 天</option>
+        <option value="30">最近 30 天</option>
+      </select>
+      <select class="select" id="routeFilter" aria-label="协议入口路由">
+        <option value="all">全部协议路由</option>
+        <option value="/v1/messages">/v1/messages (Anthropic)</option>
+        <option value="/v1/chat/completions">/v1/chat/completions (OpenAI)</option>
+        <option value="/v1/responses">/v1/responses (Responses)</option>
+        <option value="/v1/images">/v1/images (图片生成/编辑)</option>
+        <option value="dashboard-test">看板连通性测试</option>
+      </select>
+      <select class="select" id="statusFilter" aria-label="状态码与重试筛选">
+        <option value="all">全部状态</option>
+        <option value="retry">仅看触发重试 (attempts &gt; 1)</option>
+        <option value="2xx">2xx 成功</option>
+        <option value="429">429 配额耗尽 / 限流</option>
+        <option value="4xx">4xx 请求或鉴权异常</option>
+        <option value="5xx">5xx 上游或网关异常</option>
+        <option value="error">全部失败调用</option>
+      </select>
+      <input class="input filter-input" id="modelFilter" type="search" placeholder="按模型 ID 过滤…" aria-label="模型过滤">
+      <input class="input filter-input" id="accountFilter" type="search" placeholder="按账号邮箱/ID…" aria-label="账号过滤">
+      <input class="input search-input" id="callsSearchInput" type="search" placeholder="搜索 ID / 报错原文 / 请求或回复关键词…" aria-label="全文搜索">
+      <button class="btn-xs" id="resetCallsFiltersBtn" type="button">重置</button>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2>真实模型调用流水</h2>
+          <p id="callsCardSub">按时间倒序展示每次推理请求、模型映射、选号重试轨迹与真实报错</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="logs-table" aria-label="模型调用日志表">
+          <thead>
+            <tr>
+              <th>时间 / 序号</th>
+              <th>入口协议</th>
+              <th>模型（请求 → 上游）</th>
+              <th>执行账号 / 重试</th>
+              <th>状态</th>
+              <th>TTFB / 总耗时</th>
+              <th>Tokens</th>
+              <th>错误详情 / 回复摘要</th>
+            </tr>
+          </thead>
+          <tbody id="callsTableBody">
+            <tr><td colspan="8" class="empty">正在读取调用日志…</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pagination-bar">
+        <span id="callsPageInfo">第 1 页</span>
+        <div class="controls">
+          <button class="btn-xs" id="callsPrevBtn" type="button" disabled>上一页</button>
+          <button class="btn-xs" id="callsNextBtn" type="button" disabled>下一页</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 标签页 2：账号底层诊断日志 -->
+  <section id="diagnosticsSection" aria-label="账号底层诊断日志" hidden>
+    <div class="filter-bar" id="diagnosticsFilterBar">
+      <select class="select" id="diagDaysFilter" aria-label="诊断时间范围">
+        <option value="all">全部时间</option>
+        <option value="1">最近 24 小时</option>
+        <option value="7">最近 7 天</option>
+        <option value="30">最近 30 天</option>
+      </select>
+      <input class="input filter-input" id="diagEventFilter" type="search" placeholder="事件名 (如 oauth / quota)…" aria-label="事件过滤">
+      <input class="input filter-input" id="diagAccountFilter" type="search" placeholder="按账号邮箱/ID…" aria-label="诊断账号过滤">
+      <input class="input search-input" id="diagSearchInput" type="search" placeholder="全文搜索诊断错误码与详情…" aria-label="诊断全文搜索">
+      <button class="btn-xs" id="resetDiagFiltersBtn" type="button">重置</button>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2>账号底层认证与额度诊断日志（auth-diagnostics）</h2>
+          <p id="diagCardSub">合并读取 auth-diagnostics.jsonl 历史事件，自动脱敏敏感凭据</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="logs-table" aria-label="账号底层诊断日志表">
+          <thead>
+            <tr>
+              <th>时间</th>
+              <th>事件类型</th>
+              <th>关联账号</th>
+              <th>状态 / 错误码</th>
+              <th>诊断消息与脱敏详情</th>
+            </tr>
+          </thead>
+          <tbody id="diagnosticsTableBody">
+            <tr><td colspan="5" class="empty">切换到此标签页后自动加载…</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pagination-bar">
+        <span id="diagPageInfo">第 1 页</span>
+        <div class="controls">
+          <button class="btn-xs" id="diagPrevBtn" type="button" disabled>上一页</button>
+          <button class="btn-xs" id="diagNextBtn" type="button" disabled>下一页</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <span id="freshness">最后同步：--</span>
+    <span>全部落盘与导出数据均经过 Bearer / Token / Cookie / JWT 深度脱敏 · 单分片 20MB × 3 自动轮转</span>
+  </footer>
+</main>
+
+<!-- 调用全链路排障详情弹窗 -->
+<dialog class="modal-dialog detail-dialog" id="callDetailDialog" aria-labelledby="callDetailTitle">
+  <div class="dialog-inner">
+    <div class="dialog-head">
+      <div>
+        <h2 id="callDetailTitle">调用全链路排障详情</h2>
+        <p id="callDetailSub">--</p>
+      </div>
+      <button class="dialog-close" id="callDetailClose" type="button" aria-label="关闭">×</button>
+    </div>
+    <div id="callDetailContent"></div>
+    <div class="dialog-actions">
+      <button class="button" id="copyCallJsonBtn" type="button">复制脱敏诊断 JSON</button>
+      <div class="dialog-actions-right">
+        <button class="button primary" id="callDetailCloseBtn" type="button">关闭</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<!-- 清理调用日志弹窗 -->
+<dialog class="modal-dialog" id="clearLogsDialog" aria-labelledby="clearLogsTitle">
+  <form class="dialog-inner" id="clearLogsForm" method="dialog" novalidate>
+    <div class="dialog-head">
+      <div>
+        <h2 id="clearLogsTitle">清理模型调用日志</h2>
+        <p>可按截止时间清理旧日志，或一键清空全部 model-calls.jsonl 分片</p>
+      </div>
+      <button class="dialog-close" id="clearLogsClose" type="button" aria-label="关闭">×</button>
+    </div>
+
+    <div class="form-field">
+      <label for="clearModeSelect">清理范围</label>
+      <select id="clearModeSelect">
+        <option value="7d">清理 7 天前的调用记录（保留最近 7 天）</option>
+        <option value="24h">清理 24 小时前的调用记录（保留最近 24 小时）</option>
+        <option value="custom">按自定义截止时间清理</option>
+        <option value="all">清空全部模型调用日志（不可恢复）</option>
+      </select>
+    </div>
+
+    <div class="form-field" id="clearCustomTimeField" hidden>
+      <label for="clearBeforeInput">删除此时间之前的日志</label>
+      <input id="clearBeforeInput" type="datetime-local">
+    </div>
+
+    <div class="dialog-error" id="clearDialogError" hidden></div>
+
+    <div class="dialog-actions">
+      <span class="disk-hint">不影响账号底层 auth-diagnostics.jsonl 文件</span>
+      <div class="dialog-actions-right">
+        <button class="button" id="clearCancelBtn" type="button">取消</button>
+        <button class="button danger-solid" id="clearConfirmBtn" type="submit">确认清理</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const PAGE_SIZE = 30;
+  const LIVE_TAIL_INTERVAL_MS = 2000;
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v ?? '').replace(/[&<>'"]/g, (ch) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    "'": '&#39;',
+    '"': '&quot;'
+  }[ch]));
+
+  const fmtInt = (v) => {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return '--';
+    return new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 0 }).format(n);
+  };
+
+  const fmtBytes = (bytes) => {
+    const n = Number(bytes);
+    if (!Number.isFinite(n) || n <= 0) return '0 B';
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / (1024 * 1024)).toFixed(2) + ' MB';
+  };
+
+  const fmtTime = (iso) => {
+    if (!iso) return '--';
+    const d = new Date(iso);
+    if (!Number.isFinite(d.getTime())) return String(iso);
+    return d.toLocaleString('zh-CN', {
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false
+    });
+  };
+
+  const truncate = (s, max = 110) => {
+    const clean = String(s || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return '';
+    return clean.length > max ? clean.slice(0, max) + '…' : clean;
+  };
+
+  const prettyJsonOrText = (raw) => {
+    if (raw == null || raw === '') return '';
+    if (typeof raw === 'object') {
+      try { return JSON.stringify(raw, null, 2); } catch { return String(raw); }
+    }
+    const str = String(raw);
+    const trimmed = str.trim();
+    if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
+      try {
+        return JSON.stringify(JSON.parse(trimmed), null, 2);
+      } catch { /* keep raw */ }
+    }
+    return str;
+  };
+
+  const findClosest = (target, selector) => {
+    if (!target) return null;
+    if (typeof target.closest === 'function') return target.closest(selector);
+    return null;
+  };
+
+  let activeTab = 'calls';
+  let callsPage = 1;
+  let callsHasMore = false;
+  let callsTotal = 0;
+  let latestSeq = 0;
+  let callItems = [];
+  let selectedCallEntry = null;
+
+  let diagPage = 1;
+  let diagHasMore = false;
+  let diagTotal = 0;
+  let diagItems = [];
+
+  let liveTailEnabled = false;
+  let liveTailTimer = null;
+  let liveTailBusy = false;
+  let filterDebounceTimer = null;
+  let currentMaxPreviewChars = 4000;
+
+  function showToast(msg) {
+    const node = $('toast');
+    if (!node) return;
+    node.textContent = String(msg || '');
+    node.classList.add('show');
+    clearTimeout(showToast.timer);
+    showToast.timer = setTimeout(() => node.classList.remove('show'), 3400);
+  }
+
+  function showError(msg) {
+    const banner = $('errorBanner');
+    const text = $('errorText');
+    if (!banner || !text) return;
+    if (!msg) {
+      banner.classList.remove('show');
+      text.textContent = '';
+      return;
+    }
+    text.textContent = String(msg);
+    banner.classList.add('show');
+  }
+
+  async function apiJson(url, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    let body = options.body;
+    if (body !== undefined && typeof body !== 'string') {
+      headers['Content-Type'] = 'application/json';
+      body = JSON.stringify(body);
+    }
+    const res = await fetch(url, {
+      method: options.method || 'GET',
+      headers,
+      body,
+      cache: 'no-store'
+    });
+    const payload = await res.json().catch(() => null);
+    if (!res.ok) {
+      const err = new Error(payload?.error?.message || ('请求失败 (HTTP ' + res.status + ')'));
+      err.status = res.status;
+      err.code = payload?.error?.code || 'http_error';
+      throw err;
+    }
+    return payload;
+  }
+
+  function openDialog(dialog) {
+    if (!dialog) return;
+    if (typeof dialog.showModal === 'function') {
+      if (!dialog.open) dialog.showModal();
+    } else {
+      dialog.setAttribute('open', '');
+      dialog.open = true;
+    }
+  }
+
+  function closeDialog(dialog) {
+    if (!dialog) return;
+    if (typeof dialog.close === 'function' && dialog.open) {
+      dialog.close();
+    } else {
+      dialog.removeAttribute('open');
+      dialog.open = false;
+    }
+  }
+
+  function getCallFilterParams() {
+    const params = new URLSearchParams();
+    const days = $('daysFilter')?.value || 'all';
+    const route = $('routeFilter')?.value || 'all';
+    const status = $('statusFilter')?.value || 'all';
+    const model = String($('modelFilter')?.value || '').trim();
+    const account = String($('accountFilter')?.value || '').trim();
+    const q = String($('callsSearchInput')?.value || '').trim();
+
+    if (days && days !== 'all') params.set('days', days);
+    if (route && route !== 'all') params.set('route', route);
+    if (status && status !== 'all') params.set('status', status);
+    if (model) params.set('model', model);
+    if (account) params.set('account', account);
+    if (q) params.set('q', q);
+    return params;
+  }
+
+  function getDiagFilterParams() {
+    const params = new URLSearchParams();
+    const days = $('diagDaysFilter')?.value || 'all';
+    const event = String($('diagEventFilter')?.value || '').trim();
+    const account = String($('diagAccountFilter')?.value || '').trim();
+    const q = String($('diagSearchInput')?.value || '').trim();
+
+    if (days && days !== 'all') params.set('days', days);
+    if (event) params.set('event', event);
+    if (account) params.set('account', account);
+    if (q) params.set('q', q);
+    return params;
+  }
+
+  function applySettingsToUi(settings) {
+    if (!settings) return;
+    const toggle = $('captureToggle');
+    if (toggle) toggle.checked = Boolean(settings.capturePayloads);
+
+    const sel = $('maxPreviewSelect');
+    if (settings.maxPreviewChars) {
+      currentMaxPreviewChars = Number(settings.maxPreviewChars) || 4000;
+      if (sel) {
+        if (typeof sel.querySelector === 'function' && typeof sel.appendChild === 'function'
+          && !sel.querySelector('option[value="' + currentMaxPreviewChars + '"]')) {
+          const opt = document.createElement('option');
+          opt.value = String(currentMaxPreviewChars);
+          opt.textContent = '截断 ' + fmtInt(currentMaxPreviewChars) + ' 字';
+          sel.appendChild(opt);
+        }
+        sel.value = String(currentMaxPreviewChars);
+      }
+    }
+
+    const hint = $('diskStatsHint');
+    if (hint) {
+      const sizeStr = fmtBytes(settings.diskBytes || 0);
+      const filesStr = fmtInt(settings.fileCount || 0);
+      const modeStr = settings.capturePayloads
+        ? '已开启正文摘要捕获（脱敏截断 ' + fmtInt(settings.maxPreviewChars || 4000) + ' 字）'
+        : '默认轻量模式（保留完整重试轨迹与真实报错，不存对话正文）';
+      hint.textContent = '磁盘占用 ' + sizeStr + '（' + filesStr + ' 个分片） · ' + modeStr;
+    }
+  }
+
+  function renderKpis(stats) {
+    const s = stats || {
+      totalCalls: 0,
+      successCount: 0,
+      errorCount: 0,
+      successRate: 0,
+      retryCount: 0,
+      avgLatencyMs: 0,
+      avgTtfbMs: 0
+    };
+    $('kpiTotalCalls').textContent = fmtInt(s.totalCalls);
+    $('kpiTotalCallsSub').textContent = '当前页展示 ' + fmtInt(callItems.length) + ' 条 · 最新序号 #' + fmtInt(latestSeq);
+
+    $('kpiSuccessRate').textContent = (Number(s.totalCalls) > 0 ? Number(s.successRate).toFixed(1) + '%' : '--');
+    $('kpiSuccessRateSub').textContent = '成功 ' + fmtInt(s.successCount) + ' · 失败 ' + fmtInt(s.errorCount);
+
+    const retryEl = $('kpiRetryCount');
+    retryEl.textContent = fmtInt(s.retryCount);
+    retryEl.classList.toggle('warn-num', (Number(s.retryCount) || 0) > 0);
+    $('kpiRetryCountSub').textContent = (Number(s.retryCount) || 0) > 0
+      ? '有 ' + fmtInt(s.retryCount) + ' 次请求经历了多账号重试切换'
+      : '当前筛选范围内全部一次命中';
+
+    $('kpiAvgLatency').textContent = Number(s.totalCalls) > 0 ? fmtInt(s.avgLatencyMs) + ' ms' : '--';
+    $('kpiAvgLatencySub').textContent = '平均首包 TTFB ' + (s.avgTtfbMs > 0 ? fmtInt(s.avgTtfbMs) + ' ms' : '--');
+  }
+
+  function renderStatusBadge(status, ok) {
+    const code = Number(status) || (ok ? 200 : 500);
+    const cls = ok ? 'ok' : (code === 429 ? 'warn' : 'danger');
+    return '<span class="badge ' + cls + '">' + esc(code) + (ok ? ' OK' : ' ERR') + '</span>';
+  }
+
+  function renderProtocolCell(item) {
+    const isTest = item.source === 'dashboard-test' || item.protocol === 'dashboard-test';
+    const badgeCls = isTest ? 'badge test-src' : 'badge proto';
+    const protoLabel = isTest ? '看板测试' : (item.protocol || item.route || 'api');
+    const streamTag = item.stream ? ' · SSE' : '';
+    return '<div><span class="' + badgeCls + '">' + esc(protoLabel) + esc(streamTag) + '</span></div>'
+      + '<div class="sub-line mono">' + esc(item.route || '--') + '</div>';
+  }
+
+  function renderModelCell(item) {
+    const reqM = item.requestedModel || item.effectiveModel || '--';
+    const upM = item.upstreamModel || item.effectiveModel || reqM;
+    const mapped = reqM !== upM;
+    return '<div class="mono"><b>' + esc(reqM) + '</b></div>'
+      + (mapped ? '<div class="sub-line mono">→ ' + esc(upM) + '</div>' : '')
+      + (item.providerType ? '<div class="sub-line">' + esc(item.providerType === 'gemini' ? 'Gemini App' : 'Cloud Code') + '</div>' : '');
+  }
+
+  function renderAccountCell(item) {
+    const accLabel = item.accountEmail || item.accountId || '--';
+    const attCount = Number(item.attemptCount) || (Array.isArray(item.attempts) ? item.attempts.length : 0);
+    const retryBadge = attCount > 1
+      ? ' <span class="badge warn" title="经历多次选号重试">重试×' + esc(attCount) + '</span>'
+      : '';
+    return '<div>' + esc(accLabel) + retryBadge + '</div>'
+      + (item.clientLabel ? '<div class="sub-line">' + esc(truncate(item.clientLabel, 36)) + '</div>' : '');
+  }
+
+  function renderSnippetCell(item) {
+    if (!item.ok) {
+      const lastFail = Array.isArray(item.attempts) ? [...item.attempts].reverse().find((a) => !a.ok) : null;
+      const errMsg = item.error?.message || lastFail?.errorMessage || item.error?.code || '调用失败';
+      return '<div class="summary-snippet err-text">' + esc(truncate(errMsg, 120)) + '</div>';
+    }
+    if (item.payloadCaptured && item.responsePreview) {
+      const reply = item.responsePreview.text
+        || (item.responsePreview.toolCalls?.length ? '[工具调用 ×' + item.responsePreview.toolCalls.length + ']' : '')
+        || item.responsePreview.thinking
+        || '(空回复)';
+      return '<div class="summary-snippet">' + esc(truncate(reply, 120)) + '</div>';
+    }
+    const failedBeforeOk = Array.isArray(item.attempts) ? item.attempts.find((a) => !a.ok) : null;
+    if (failedBeforeOk) {
+      return '<div class="summary-snippet">首号 ' + esc(failedBeforeOk.status || 'ERR') + ' 后自动切换恢复</div>';
+    }
+    return '<div class="summary-snippet">完成推理（点击查看链路详情）</div>';
+  }
+
+  function renderCallsTable() {
+    const tbody = $('callsTableBody');
+    if (!tbody) return;
+    if (!callItems.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="empty">当前筛选条件下暂无模型调用记录</td></tr>';
+    } else {
+      tbody.innerHTML = callItems.map((item) => {
+        const rowCls = item.ok ? 'call-row' : 'call-row is-error';
+        const ttfbText = item.ttfbMs != null ? fmtInt(item.ttfbMs) + 'ms' : '--';
+        const latText = fmtInt(item.latencyMs || 0) + 'ms';
+        const totalTok = item.usage?.totalTokens ? fmtInt(item.usage.totalTokens) : '--';
+        const subTok = item.usage?.totalTokens
+          ? ('入 ' + fmtInt(item.usage.inputTokens || 0) + ' / 出 ' + fmtInt(item.usage.outputTokens || 0))
+          : '';
+        return '<tr class="' + rowCls + '" data-seq="' + esc(item.seq) + '">'
+          + '<td class="mono"><div>' + esc(fmtTime(item.ts)) + '</div><div class="sub-line">#' + esc(item.seq) + '</div></td>'
+          + '<td>' + renderProtocolCell(item) + '</td>'
+          + '<td>' + renderModelCell(item) + '</td>'
+          + '<td>' + renderAccountCell(item) + '</td>'
+          + '<td>' + renderStatusBadge(item.status, item.ok) + '</td>'
+          + '<td class="mono"><div>' + esc(latText) + '</div><div class="sub-line">TTFB ' + esc(ttfbText) + '</div></td>'
+          + '<td class="mono"><div>' + esc(totalTok) + '</div>' + (subTok ? '<div class="sub-line">' + esc(subTok) + '</div>' : '') + '</td>'
+          + '<td>' + renderSnippetCell(item) + '</td>'
+          + '</tr>';
+      }).join('');
+    }
+
+    const totalPages = Math.max(1, Math.ceil(callsTotal / PAGE_SIZE));
+    $('callsPageInfo').textContent = '第 ' + fmtInt(callsPage) + ' / ' + fmtInt(totalPages) + ' 页（共 ' + fmtInt(callsTotal) + ' 条）';
+    $('callsPrevBtn').disabled = callsPage <= 1;
+    $('callsNextBtn').disabled = !callsHasMore;
+  }
+
+  function renderDiagnosticsTable() {
+    const tbody = $('diagnosticsTableBody');
+    if (!tbody) return;
+    if (!diagItems.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="empty">暂无匹配的账号底层诊断事件</td></tr>';
+    } else {
+      tbody.innerHTML = diagItems.map((item) => {
+        const ts = item.at || item.ts || '';
+        const eventName = item.event || 'diagnostic';
+        const acc = item.accountEmail || item.account || item.accountId || '--';
+        const code = [item.status, item.errorCode || item.code].filter(Boolean).join(' · ') || '--';
+        const msg = item.message || '';
+        const extra = item.details
+          ? (typeof item.details === 'string' ? item.details : JSON.stringify(item.details))
+          : '';
+        return '<tr>'
+          + '<td class="mono">' + esc(fmtTime(ts)) + '</td>'
+          + '<td><span class="badge">' + esc(eventName) + '</span></td>'
+          + '<td class="mono">' + esc(acc) + '</td>'
+          + '<td class="mono">' + esc(code) + '</td>'
+          + '<td><div>' + esc(msg || '--') + '</div>'
+          + (extra ? '<pre class="code-pre">' + esc(prettyJsonOrText(extra)) + '</pre>' : '')
+          + '</td>'
+          + '</tr>';
+      }).join('');
+    }
+
+    const totalPages = Math.max(1, Math.ceil(diagTotal / PAGE_SIZE));
+    $('diagPageInfo').textContent = '第 ' + fmtInt(diagPage) + ' / ' + fmtInt(totalPages) + ' 页（共 ' + fmtInt(diagTotal) + ' 条）';
+    $('diagPrevBtn').disabled = diagPage <= 1;
+    $('diagNextBtn').disabled = !diagHasMore;
+  }
+
+  function renderCallDetailDialog(entry) {
+    selectedCallEntry = entry;
+    $('callDetailTitle').textContent = '调用全链路排障详情 · #' + (entry.seq || '');
+    $('callDetailSub').textContent = '请求 ID: ' + (entry.id || '--') + ' · 时间: ' + fmtTime(entry.ts);
+
+    const u = entry.usage || {};
+    const modelChain = [entry.requestedModel, entry.effectiveModel, entry.upstreamModel]
+      .filter(Boolean)
+      .filter((m, idx, arr) => arr.indexOf(m) === idx)
+      .join(' → ') || '--';
+
+    const metaHtml = '<div class="meta-grid">'
+      + '<div class="meta-cell"><span>入口路由 / 协议</span><b class="mono">' + esc(entry.route || '--') + ' (' + esc(entry.protocol || '--') + (entry.stream ? ', SSE' : '') + ')</b></div>'
+      + '<div class="meta-cell"><span>模型解析链路</span><b class="mono">' + esc(modelChain) + '</b></div>'
+      + '<div class="meta-cell"><span>最终命中账号</span><b>' + esc(entry.accountEmail || entry.accountId || '--') + (entry.providerType ? ' (' + esc(entry.providerType) + ')' : '') + '</b></div>'
+      + '<div class="meta-cell"><span>最终状态与重试</span><b>' + renderStatusBadge(entry.status, entry.ok) + ' · 共 ' + esc(entry.attemptCount || 0) + ' 次尝试</b></div>'
+      + '<div class="meta-cell"><span>首包 TTFB / 总耗时</span><b class="mono">' + esc(entry.ttfbMs != null ? fmtInt(entry.ttfbMs) + ' ms' : '--') + ' / ' + esc(fmtInt(entry.latencyMs || 0)) + ' ms</b></div>'
+      + '<div class="meta-cell"><span>Token 消耗明细</span><b class="mono">入 ' + esc(fmtInt(u.inputTokens || 0)) + ' · 出 ' + esc(fmtInt(u.outputTokens || 0)) + ' · 思 ' + esc(fmtInt(u.thinkingTokens || 0)) + ' · 缓 ' + esc(fmtInt(u.cachedTokens || 0)) + ' · 总 ' + esc(fmtInt(u.totalTokens || 0)) + '</b></div>'
+      + '<div class="meta-cell"><span>来源 / 客户端标识</span><b>' + esc(entry.source || 'client') + (entry.clientLabel ? ' · ' + esc(entry.clientLabel) : '') + '</b></div>'
+      + '<div class="meta-cell"><span>客户端 IP</span><b class="mono">' + esc(entry.ip || '--') + '</b></div>'
+      + '<div class="meta-cell"><span>正文捕获状态</span><b>' + (entry.payloadCaptured ? '已捕获脱敏摘要' : '未捕获正文（仅元数据与错误轨迹）') + '</b></div>'
+      + '</div>';
+
+    let errorHtml = '';
+    if (entry.error) {
+      const prettyErrDetails = prettyJsonOrText(entry.error.details);
+      errorHtml = '<div class="section-block">'
+        + '<h3>最终异常摘要</h3>'
+        + '<div><span class="badge danger">' + esc(entry.error.code || 'error') + ' · HTTP ' + esc(entry.error.status || entry.status || 500) + '</span> '
+        + '<b>' + esc(entry.error.message || '') + '</b></div>'
+        + (prettyErrDetails ? '<pre class="code-pre">' + esc(prettyErrDetails) + '</pre>' : '')
+        + '</div>';
+    }
+
+    const attempts = Array.isArray(entry.attempts) ? entry.attempts : [];
+    const timelineRows = attempts.length
+      ? attempts.map((att) => {
+          const badge = att.ok
+            ? '<span class="badge ok">HTTP ' + esc(att.status || 200) + ' 成功</span>'
+            : '<span class="badge danger">HTTP ' + esc(att.status || 500) + ' 失败' + (att.category ? ' · ' + esc(att.category) : '') + (att.errorCode ? ' · ' + esc(att.errorCode) : '') + '</span>';
+          const detailsFormatted = !att.ok && att.errorDetails ? prettyJsonOrText(att.errorDetails) : '';
+          return '<div class="attempt-step' + (att.ok ? '' : ' failed') + '">'
+            + '<div class="attempt-top">'
+            + '<div><b>尝试 #' + esc(att.attempt) + '</b> · <span class="mono">' + esc(att.accountEmail || att.accountId || '未知账号') + '</span>'
+            + (att.model ? ' · <span class="mono">' + esc(att.model) + '</span>' : '') + '</div>'
+            + '<div>' + badge + ' · <span class="mono">' + esc(fmtInt(att.durationMs || 0)) + ' ms</span></div>'
+            + '</div>'
+            + (!att.ok && att.errorMessage ? '<div class="sub-line" style="color:var(--danger);margin-top:5px;">' + esc(att.errorMessage) + '</div>' : '')
+            + (detailsFormatted ? '<pre class="code-pre">' + esc(detailsFormatted) + '</pre>' : '')
+            + '</div>';
+        }).join('')
+      : '<div class="sub-line">未记录到上游账号选号步骤（请求可能在进入账号池前已返回）。</div>';
+
+    const timelineHtml = '<div class="section-block">'
+      + '<h3>账号池选号与上游尝试轨迹（' + esc(attempts.length) + ' 步）</h3>'
+      + '<div class="timeline">' + timelineRows + '</div>'
+      + '</div>';
+
+    let payloadHtml = '';
+    if (!entry.payloadCaptured) {
+      payloadHtml = '<div class="section-block">'
+        + '<h3>请求与回复正文预览</h3>'
+        + '<div class="sub-line">本次调用发生时「捕获请求/回复正文」开关处于关闭状态；如需查看后续调用的提示词、工具列表与回复/思考内容，可在页面左上方开启该开关。</div>'
+        + '</div>';
+    } else {
+      const reqP = entry.requestPreview;
+      const resP = entry.responsePreview;
+
+      let reqInner = '<div class="sub-line">无请求预览数据</div>';
+      if (reqP) {
+        const parts = [];
+        if (reqP.system) {
+          parts.push('<div class="msg-item"><div class="msg-role">System</div><pre class="code-pre">' + esc(reqP.system) + '</pre></div>');
+        }
+        if (Array.isArray(reqP.toolNames) && reqP.toolNames.length) {
+          parts.push('<div class="sub-line" style="margin-top:6px;">声明工具 (' + esc(reqP.toolNames.length) + '): <span class="mono">' + esc(reqP.toolNames.join(', ')) + '</span></div>');
+        }
+        if (reqP.generationConfig && Object.keys(reqP.generationConfig).length) {
+          parts.push('<div class="sub-line" style="margin-top:4px;">生成参数: <span class="mono">' + esc(JSON.stringify(reqP.generationConfig)) + '</span></div>');
+        }
+        if (Array.isArray(reqP.messages) && reqP.messages.length) {
+          for (const m of reqP.messages) {
+            parts.push('<div class="msg-item"><div class="msg-role">' + esc(m.role || 'message') + '</div><pre class="code-pre">' + esc(m.text || '') + '</pre></div>');
+          }
+        }
+        reqInner = parts.join('') || '<div class="sub-line">请求消息为空</div>';
+      }
+
+      let resInner = '<div class="sub-line">无响应预览数据</div>';
+      if (resP) {
+        const rParts = [];
+        if (resP.finishReason) {
+          rParts.push('<div class="sub-line">结束原因 (finishReason): <span class="mono">' + esc(resP.finishReason) + '</span></div>');
+        }
+        if (resP.text) {
+          rParts.push('<div class="msg-item"><div class="msg-role">Assistant Text</div><pre class="code-pre">' + esc(resP.text) + '</pre></div>');
+        }
+        if (resP.thinking) {
+          rParts.push('<details class="fold-box"><summary>展开思考内容（Thinking）</summary><pre class="code-pre">' + esc(resP.thinking) + '</pre></details>');
+        }
+        if (Array.isArray(resP.toolCalls) && resP.toolCalls.length) {
+          for (const tc of resP.toolCalls) {
+            rParts.push('<div class="msg-item"><div class="msg-role">Tool Call · ' + esc(tc.name || '') + '</div><pre class="code-pre">' + esc(prettyJsonOrText(tc.arguments || '')) + '</pre></div>');
+          }
+        }
+        resInner = rParts.join('') || '<div class="sub-line">响应正文为空</div>';
+      }
+
+      payloadHtml = '<details class="fold-box" open><summary>请求内容摘要（Request Preview）</summary>' + reqInner + '</details>'
+        + '<details class="fold-box" open><summary>模型回复与思考摘要（Response Preview）</summary>' + resInner + '</details>';
+    }
+
+    $('callDetailContent').innerHTML = metaHtml + errorHtml + timelineHtml + payloadHtml;
+    openDialog($('callDetailDialog'));
+  }
+
+  async function loadCalls({ incremental = false } = {}) {
+    if (incremental) {
+      if (liveTailBusy || activeTab !== 'calls' || callsPage !== 1) return;
+      liveTailBusy = true;
+    }
+    try {
+      const params = getCallFilterParams();
+      if (incremental && latestSeq > 0) {
+        params.set('sinceSeq', String(latestSeq));
+        params.set('size', '100');
+      } else {
+        params.set('page', String(callsPage));
+        params.set('size', String(PAGE_SIZE));
+      }
+
+      const data = await apiJson('/dashboard/logs/api/calls?' + params.toString());
+      showError('');
+
+      if (data.settings) applySettingsToUi(data.settings);
+      if (typeof data.latestSeq === 'number') {
+        latestSeq = Math.max(latestSeq, data.latestSeq);
+      }
+
+      if (incremental && Array.isArray(data.items)) {
+        if (data.items.length > 0) {
+          const existingSeqs = new Set(callItems.map((x) => x.seq));
+          const fresh = data.items.filter((x) => !existingSeqs.has(x.seq));
+          if (fresh.length > 0) {
+            callItems = [...fresh, ...callItems].slice(0, PAGE_SIZE);
+            callsTotal += fresh.length;
+            renderCallsTable();
+            // 同步刷新统计指标
+            const fullParams = getCallFilterParams();
+            fullParams.set('page', '1');
+            fullParams.set('size', String(PAGE_SIZE));
+            const fullSnap = await apiJson('/dashboard/logs/api/calls?' + fullParams.toString());
+            callsTotal = fullSnap.total || callsTotal;
+            callsHasMore = Boolean(fullSnap.hasMore);
+            renderKpis(fullSnap.stats);
+            renderCallsTable();
+          }
+        }
+      } else {
+        callItems = Array.isArray(data.items) ? data.items : [];
+        callsTotal = Number(data.total) || 0;
+        callsHasMore = Boolean(data.hasMore);
+        renderKpis(data.stats);
+        renderCallsTable();
+      }
+
+      const nowStr = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+      $('freshness').textContent = '最后同步：' + nowStr;
+      $('subtitle').textContent = 'Antigravity Gateway · 共匹配 ' + fmtInt(callsTotal) + ' 条调用记录';
+    } catch (err) {
+      if (!incremental) showError(err.message || '加载模型调用日志失败');
+    } finally {
+      if (incremental) liveTailBusy = false;
+    }
+  }
+
+  async function loadDiagnostics() {
+    try {
+      const params = getDiagFilterParams();
+      params.set('page', String(diagPage));
+      params.set('size', String(PAGE_SIZE));
+      const data = await apiJson('/dashboard/logs/api/diagnostics?' + params.toString());
+      showError('');
+      diagItems = Array.isArray(data.items) ? data.items : [];
+      diagTotal = Number(data.total) || 0;
+      diagHasMore = Boolean(data.hasMore);
+      renderDiagnosticsTable();
+      $('freshness').textContent = '最后同步：' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
+    } catch (err) {
+      showError(err.message || '加载账号诊断日志失败');
+    }
+  }
+
+  function updateLiveTailUi() {
+    const btn = $('liveTailBtn');
+    const statusText = $('liveTailStatusText');
+    if (!btn) return;
+    const pausedByPage = liveTailEnabled && (activeTab !== 'calls' || callsPage > 1);
+    btn.classList.toggle('tail-active', liveTailEnabled && !pausedByPage);
+    btn.setAttribute('aria-pressed', String(liveTailEnabled));
+    btn.textContent = liveTailEnabled
+      ? (pausedByPage ? '⏸ 实时尾随（翻页已暂停）' : '🟢 实时尾随中（2s）')
+      : '🟢 实时尾随（Live Tail）';
+    if (statusText) {
+      statusText.textContent = liveTailEnabled
+        ? (pausedByPage
+          ? '实时尾随已自动暂停（切回「模型调用日志」第 1 页后自动恢复）'
+          : '每 2 秒增量拉取最新模型调用并平滑插入列表顶部')
+        : '点击任意调用行可查看多次选号重试步骤与上游原始错误 JSON';
+    }
+  }
+
+  function setLiveTail(enabled) {
+    liveTailEnabled = Boolean(enabled);
+    if (liveTailTimer) {
+      clearInterval(liveTailTimer);
+      liveTailTimer = null;
+    }
+    if (liveTailEnabled) {
+      liveTailTimer = setInterval(() => {
+        void loadCalls({ incremental: true });
+      }, LIVE_TAIL_INTERVAL_MS);
+    }
+    updateLiveTailUi();
+  }
+
+  function switchTab(tab) {
+    activeTab = tab === 'diagnostics' ? 'diagnostics' : 'calls';
+    const tabsEl = $('logsTabs');
+    if (tabsEl) {
+      tabsEl.querySelectorAll('button[data-tab]').forEach((btn) => {
+        const isAct = btn.dataset.tab === activeTab;
+        btn.classList.toggle('active', isAct);
+        btn.setAttribute('aria-selected', String(isAct));
+      });
+    }
+    $('callsSection').hidden = activeTab !== 'calls';
+    $('diagnosticsSection').hidden = activeTab !== 'diagnostics';
+    updateLiveTailUi();
+    if (activeTab === 'diagnostics') {
+      void loadDiagnostics();
+    } else {
+      void loadCalls();
+    }
+  }
+
+  function triggerExport(format) {
+    const params = activeTab === 'diagnostics' ? getDiagFilterParams() : getCallFilterParams();
+    params.set('tab', activeTab);
+    params.set('format', format);
+    const url = '/dashboard/logs/api/export?' + params.toString();
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = '';
+    document.body.append(a);
+    a.click();
+    a.remove();
+    showToast('已开始导出 ' + format.toUpperCase() + ' 日志文件');
+  }
+
+  async function saveCaptureSettings(patch) {
+    try {
+      const updated = await apiJson('/dashboard/logs/api/settings', {
+        method: 'POST',
+        body: patch
+      });
+      applySettingsToUi(updated);
+      if (patch.capturePayloads !== undefined) {
+        showToast(patch.capturePayloads ? '已开启请求/回复正文脱敏捕获' : '已关闭请求/回复正文捕获');
+      } else {
+        showToast('已更新正文预览截断长度');
+      }
+    } catch (err) {
+      showToast('保存设置失败：' + err.message);
+      const latest = await apiJson('/dashboard/logs/api/settings').catch(() => null);
+      if (latest) applySettingsToUi(latest);
+    }
+  }
+
+  function scheduleCallsReload() {
+    clearTimeout(filterDebounceTimer);
+    filterDebounceTimer = setTimeout(() => {
+      callsPage = 1;
+      updateLiveTailUi();
+      void loadCalls();
+    }, 220);
+  }
+
+  function scheduleDiagReload() {
+    clearTimeout(filterDebounceTimer);
+    filterDebounceTimer = setTimeout(() => {
+      diagPage = 1;
+      void loadDiagnostics();
+    }, 220);
+  }
+
+  // 事件绑定（严格零内联事件）
+  $('refreshLogsBtn')?.addEventListener('click', () => {
+    if (activeTab === 'diagnostics') void loadDiagnostics();
+    else void loadCalls();
+  });
+  $('retryLoadBtn')?.addEventListener('click', () => {
+    if (activeTab === 'diagnostics') void loadDiagnostics();
+    else void loadCalls();
+  });
+
+  $('captureToggle')?.addEventListener('change', () => {
+    void saveCaptureSettings({ capturePayloads: Boolean($('captureToggle')?.checked) });
+  });
+  $('maxPreviewSelect')?.addEventListener('change', () => {
+    const maxPreviewChars = Number($('maxPreviewSelect')?.value) || currentMaxPreviewChars;
+    void saveCaptureSettings({ maxPreviewChars });
+  });
+
+  $('liveTailBtn')?.addEventListener('click', () => {
+    setLiveTail(!liveTailEnabled);
+    if (liveTailEnabled && activeTab === 'calls' && callsPage === 1) {
+      void loadCalls({ incremental: true });
+    }
+  });
+
+  $('exportJsonlBtn')?.addEventListener('click', () => triggerExport('jsonl'));
+  $('exportCsvBtn')?.addEventListener('click', () => triggerExport('csv'));
+
+  $('logsTabs')?.addEventListener('click', (e) => {
+    const btn = findClosest(e.target, 'button[data-tab]') || (e.target?.dataset?.tab ? e.target : null);
+    if (btn && btn.dataset?.tab) {
+      switchTab(btn.dataset.tab);
+    }
+  });
+
+  for (const id of ['daysFilter', 'routeFilter', 'statusFilter']) {
+    $(id)?.addEventListener('change', () => {
+      callsPage = 1;
+      updateLiveTailUi();
+      void loadCalls();
+    });
+  }
+  for (const id of ['modelFilter', 'accountFilter', 'callsSearchInput']) {
+    $(id)?.addEventListener('input', scheduleCallsReload);
+  }
+  $('resetCallsFiltersBtn')?.addEventListener('click', () => {
+    $('daysFilter').value = 'all';
+    $('routeFilter').value = 'all';
+    $('statusFilter').value = 'all';
+    $('modelFilter').value = '';
+    $('accountFilter').value = '';
+    $('callsSearchInput').value = '';
+    callsPage = 1;
+    updateLiveTailUi();
+    void loadCalls();
+  });
+
+  $('callsPrevBtn')?.addEventListener('click', () => {
+    if (callsPage > 1) {
+      callsPage -= 1;
+      updateLiveTailUi();
+      void loadCalls();
+    }
+  });
+  $('callsNextBtn')?.addEventListener('click', () => {
+    if (callsHasMore) {
+      callsPage += 1;
+      updateLiveTailUi();
+      void loadCalls();
+    }
+  });
+
+  $('callsTableBody')?.addEventListener('click', (e) => {
+    const row = findClosest(e.target, '[data-seq]') || (e.target?.dataset?.seq ? e.target : null);
+    if (!row || !row.dataset?.seq) return;
+    const seq = Number(row.dataset.seq);
+    const found = callItems.find((item) => Number(item.seq) === seq);
+    if (found) renderCallDetailDialog(found);
+  });
+
+  $('callDetailClose')?.addEventListener('click', () => closeDialog($('callDetailDialog')));
+  $('callDetailCloseBtn')?.addEventListener('click', () => closeDialog($('callDetailDialog')));
+  $('copyCallJsonBtn')?.addEventListener('click', async () => {
+    if (!selectedCallEntry) return;
+    const text = JSON.stringify(selectedCallEntry, null, 2);
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        showToast('已复制脱敏调用诊断 JSON');
+        return;
+      }
+    } catch { /* fallback */ }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.append(ta);
+    ta.select?.();
+    ta.remove();
+    showToast('已准备诊断 JSON');
+  });
+
+  // 诊断页筛选与分页
+  $('diagDaysFilter')?.addEventListener('change', () => {
+    diagPage = 1;
+    void loadDiagnostics();
+  });
+  for (const id of ['diagEventFilter', 'diagAccountFilter', 'diagSearchInput']) {
+    $(id)?.addEventListener('input', scheduleDiagReload);
+  }
+  $('resetDiagFiltersBtn')?.addEventListener('click', () => {
+    $('diagDaysFilter').value = 'all';
+    $('diagEventFilter').value = '';
+    $('diagAccountFilter').value = '';
+    $('diagSearchInput').value = '';
+    diagPage = 1;
+    void loadDiagnostics();
+  });
+  $('diagPrevBtn')?.addEventListener('click', () => {
+    if (diagPage > 1) {
+      diagPage -= 1;
+      void loadDiagnostics();
+    }
+  });
+  $('diagNextBtn')?.addEventListener('click', () => {
+    if (diagHasMore) {
+      diagPage += 1;
+      void loadDiagnostics();
+    }
+  });
+
+  // 清理日志弹窗交互
+  $('openClearLogsBtn')?.addEventListener('click', () => {
+    $('clearDialogError').hidden = true;
+    $('clearModeSelect').value = '7d';
+    $('clearCustomTimeField').hidden = true;
+    openDialog($('clearLogsDialog'));
+  });
+  $('clearLogsClose')?.addEventListener('click', () => closeDialog($('clearLogsDialog')));
+  $('clearCancelBtn')?.addEventListener('click', () => closeDialog($('clearLogsDialog')));
+  $('clearModeSelect')?.addEventListener('change', () => {
+    $('clearCustomTimeField').hidden = $('clearModeSelect').value !== 'custom';
+  });
+  $('clearLogsForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errEl = $('clearDialogError');
+    errEl.hidden = true;
+    const mode = $('clearModeSelect').value;
+    let payload;
+    if (mode === 'all') {
+      payload = { all: true };
+    } else if (mode === '7d') {
+      payload = { before: new Date(Date.now() - 7 * 86400000).toISOString() };
+    } else if (mode === '24h') {
+      payload = { before: new Date(Date.now() - 86400000).toISOString() };
+    } else {
+      const rawVal = $('clearBeforeInput').value;
+      const parsed = rawVal ? new Date(rawVal) : null;
+      if (!parsed || !Number.isFinite(parsed.getTime())) {
+        errEl.textContent = '请选择有效的自定义截止时间。';
+        errEl.hidden = false;
+        return;
+      }
+      payload = { before: parsed.toISOString() };
+    }
+
+    try {
+      const res = await apiJson('/dashboard/logs/api/calls', {
+        method: 'DELETE',
+        body: payload
+      });
+      closeDialog($('clearLogsDialog'));
+      callsPage = 1;
+      showToast('已清理 ' + fmtInt(res.deletedCount) + ' 条调用日志，剩余 ' + fmtInt(res.remainingCount) + ' 条');
+      await loadCalls();
+    } catch (err) {
+      errEl.textContent = err.message || '清理日志失败';
+      errEl.hidden = false;
+    }
+  });
+
+  // 初始加载
+  void loadCalls();
+})();
+</script>
+</body>
+</html>

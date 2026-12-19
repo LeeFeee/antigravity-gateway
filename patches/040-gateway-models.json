@@ -1,0 +1,62 @@
+{
+  "name": "gateway-models-routes-and-hooks",
+  "file": "antigravity-gateway.js",
+  "operations": [
+    {
+      "anchor": "const { SessionManager, credentialScope } = require('./src/session-manager');",
+      "replacement": "const { SessionManager, credentialScope } = require('./src/session-manager');\nconst { ModelStore } = require('./src/model-store');\nconst { handleDashboardModels } = require('./src/dashboard-models');"
+    },
+    {
+      "anchor": "const SESSION_MANAGER = new SessionManager();",
+      "replacement": "const SESSION_MANAGER = new SessionManager();\nconst MODEL_STORE = new ModelStore({ configDir: CONFIG_DIR, envAliases: configuredAliases });\nUPSTREAMS.modelStore = MODEL_STORE;\nACCOUNT_POOL.modelStore = MODEL_STORE;\nGEMINI_ACCOUNT_POOL.modelStore = MODEL_STORE;"
+    },
+    {
+      "anchor": "async function availableModels(force = false, signal) {\n  signal?.throwIfAborted();\n  const revision = modelSourceRevision();\n  if (!force && modelCache.revision === revision && Date.now() - modelCache.at < MODEL_CACHE_MS) return [...modelCache.models];",
+      "replacement": "async function availableModels(force = false, signal) {\n  signal?.throwIfAborted();\n  const revision = modelSourceRevision();\n  if (!force && modelCache.revision === revision && Date.now() - modelCache.at < MODEL_CACHE_MS) return MODEL_STORE.applyCatalog([...modelCache.models]);"
+    },
+    {
+      "anchor": "      if (flight.sequence === modelQuerySequence) modelCache = { at: Date.now(), models: [...models], error: null, revision };\n      return [...models];",
+      "replacement": "      if (flight.sequence === modelQuerySequence) modelCache = { at: Date.now(), models: [...models], error: null, revision };\n      return MODEL_STORE.applyCatalog([...models]);"
+    },
+    {
+      "anchor": "      if (modelCache.revision !== revision || !modelCache.models.length) throw error;\n      // Retain a real previous catalog on transient discovery failure, but do\n      // not renew its TTL or keep models from a different account generation.\n      modelCache.error = error;\n      return [...modelCache.models];",
+      "replacement": "      if (modelCache.revision !== revision || !modelCache.models.length) {\n        // 本地模型管理：上游发现失败时仍可用本地自定义模型兜底。\n        const customOnly = MODEL_STORE.applyCatalog([]);\n        if (customOnly.length) return customOnly;\n        throw error;\n      }\n      // Retain a real previous catalog on transient discovery failure, but do\n      // not renew its TTL or keep models from a different account generation.\n      modelCache.error = error;\n      return MODEL_STORE.applyCatalog([...modelCache.models]);"
+    },
+    {
+      "anchor": "  const aliases = configuredAliases();\n  const original = requested || DEFAULT_MODEL;\n  const mapped = Object.prototype.hasOwnProperty.call(aliases, original) ? aliases[original] : original;",
+      "replacement": "  const mapped = MODEL_STORE.resolveModelId(requested, DEFAULT_MODEL).effectiveModel;"
+    },
+    {
+      "anchor": "  const provider = UPSTREAMS.providerFor(slug);\n  const upstream = UPSTREAMS.poolFor(slug).modelInfo(slug);",
+      "replacement": "  const provider = UPSTREAMS.providerFor(slug);\n  const resolvedSlug = MODEL_STORE.resolveModelId(slug).upstreamModel;\n  const upstream = UPSTREAMS.poolFor(slug).modelInfo(resolvedSlug);"
+    },
+    {
+      "anchor": "  const thinking = provider === 'gemini' ? (upstream ? { requestedThinkingLevel: upstream.thinkingLevel } : null)\n    : resolveModelConfiguration(slug, upstream).thinkingConfig;\n  const effort = provider === 'gemini' ? upstream?.thinking || null : thinking?.thinkingLevel?.toLowerCase() || null;\n  // Google Antigravity API currently reports 1,048,576 input tokens for Gemini 3.7/3.8\n  // Flash. Keep that verified fallback even when a transient discovery request\n  // fails; otherwise the client would compact a healthy 1M context at 200K.\n  const contextWindow = upstream?.maxTokens\n    || (/^gemini-3\\.[78]-flash(?:[.-]|$)/i.test(slug) ? 1048576 : 200000);",
+      "replacement": "  const thinking = provider === 'gemini' ? (upstream ? { requestedThinkingLevel: upstream.thinkingLevel } : null)\n    : resolveModelConfiguration(resolvedSlug, upstream).thinkingConfig;\n  const effort = provider === 'gemini' ? upstream?.thinking || null : thinking?.thinkingLevel?.toLowerCase() || null;\n  // Google Antigravity API currently reports 1,048,576 input tokens for Gemini 3.7/3.8\n  // Flash. Keep that verified fallback even when a transient discovery request\n  // fails; otherwise the client would compact a healthy 1M context at 200K.\n  const contextWindow = upstream?.maxTokens\n    || (/^gemini-3\\.[78]-flash(?:[.-]|$)/i.test(resolvedSlug) ? 1048576 : 200000);"
+    },
+    {
+      "anchor": "  const catalog = ordered.map((id, index) => codexModelInfo(id, index));\n  return {\n    object: 'list',\n    data: catalog.map((model) => ({ id: model.slug, object: 'model', created: 0, owned_by: model.upstream_provider === 'gemini' ? 'gemini' : 'antigravity',\n      upstream_provider: model.upstream_provider, upstream_protocol: model.upstream_protocol,\n      display_name: model.display_name, input_modalities: model.input_modalities,",
+      "replacement": "  const catalog = ordered.map((id, index) => MODEL_STORE.applyModelInfo(id, codexModelInfo(id, index)));\n  return {\n    object: 'list',\n    data: catalog.map((model) => ({ id: model.slug, object: 'model', created: 0, owned_by: model.upstream_provider === 'gemini' ? 'gemini' : 'antigravity',\n      upstream_provider: model.upstream_provider, upstream_protocol: model.upstream_protocol,\n      display_name: model.display_name, context_window: model.context_window, max_output_tokens: model.max_output_tokens, input_modalities: model.input_modalities,"
+    },
+    {
+      "anchor": "  const release = await requestSlots.acquire(signal);\n  // A concurrent title/helper may finish after the main tool response. Keep\n  // its normal account selection without replacing the main task's affinity.\n  const taskScope = auxiliaryScope ? {\n    auxiliaryScope,\n    ...(auxiliaryScope === 'no-client-tools' ? { bindRouting: false } : {})\n  } : {};\n  try {\n    const resolved = await MEDIA_STORE.resolveNormalized(normalized, { scope: mediaScope, signal });\n    const pool = UPSTREAMS.poolFor(model);\n    const searchCapability = pool === GEMINI_ACCOUNT_POOL ? { normalized: resolved, enabled: false } : prepareSearchCapability(resolved);\n    const prepared = pool === GEMINI_ACCOUNT_POOL ? { normalized: resolved, imageToolInjected: false } : prepareNativeMultimodal(searchCapability.normalized);\n    const finalize = raw => finalizeModelResultAsync(raw.serverSearchEvents?.length\n      && (normalized.toolChoice === 'any' || normalized.toolChoice?.type === 'any')\n      ? { ...normalized, toolChoice: 'auto' } : normalized, raw, { signal });\n    const upstreamModel = model;\n",
+      "replacement": "  const release = await requestSlots.acquire(signal);\n  // A concurrent title/helper may finish after the main tool response. Keep\n  // its normal account selection without replacing the main task's affinity.\n  const taskScope = auxiliaryScope ? {\n    auxiliaryScope,\n    ...(auxiliaryScope === 'no-client-tools' ? { bindRouting: false } : {})\n  } : {};\n  try {\n    const modelTurn = MODEL_STORE.prepareTurn(normalized, model);\n    taskScope.effectiveModel = modelTurn.effectiveModel;\n    const resolved = await MEDIA_STORE.resolveNormalized(modelTurn.normalized, { scope: mediaScope, signal });\n    const pool = UPSTREAMS.poolFor(model);\n    const searchCapability = pool === GEMINI_ACCOUNT_POOL ? { normalized: resolved, enabled: false } : prepareSearchCapability(resolved);\n    const prepared = pool === GEMINI_ACCOUNT_POOL ? { normalized: resolved, imageToolInjected: false } : prepareNativeMultimodal(searchCapability.normalized);\n    const finalize = raw => finalizeModelResultAsync(raw.serverSearchEvents?.length\n      && (normalized.toolChoice === 'any' || normalized.toolChoice?.type === 'any')\n      ? { ...modelTurn.normalized, toolChoice: 'auto' } : modelTurn.normalized, raw, { signal });\n    const upstreamModel = modelTurn.upstreamModel;\n"
+    },
+    {
+      "anchor": "  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, DELETE, OPTIONS');",
+      "replacement": "  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PATCH, DELETE, OPTIONS');"
+    },
+    {
+      "anchor": "  const requestedModel = payload.model ? await resolveModel(payload.model) : '';\n  const imageModel = await ACCOUNT_POOL.resolveImageModel(requestedModel, signal);",
+      "replacement": "  const requestedModel = payload.model ? await resolveModel(payload.model) : '';\n  if (requestedModel) MODEL_STORE.assertEnabled(requestedModel);\n  const resolvedImageModel = requestedModel ? MODEL_STORE.resolveModelId(requestedModel).upstreamModel : '';\n  const imageModel = await ACCOUNT_POOL.resolveImageModel(resolvedImageModel, signal);\n  MODEL_STORE.assertEnabled(imageModel);"
+    },
+    {
+      "anchor": "if (route === '/dashboard' || route === '/dashboard/data' || route.startsWith('/dashboard/update') || route.startsWith('/dashboard/assets/') || route.startsWith('/dashboard/accounts/')) {",
+      "replacement": "if (route === '/dashboard' || route === '/dashboard/data' || route === '/dashboard/models' || route.startsWith('/dashboard/models/') || route.startsWith('/dashboard/update') || route.startsWith('/dashboard/assets/') || route.startsWith('/dashboard/accounts/')) {"
+    },
+    {
+      "anchor": "    if (route.startsWith('/dashboard/update')) {\n      handleDashboardUpdate(req, res, route, UPDATE_SERVICE, sendJson);\n      return;\n    }",
+      "replacement": "    if (route.startsWith('/dashboard/update')) {\n      handleDashboardUpdate(req, res, route, UPDATE_SERVICE, sendJson);\n      return;\n    }\n    if (route === '/dashboard/models' || route.startsWith('/dashboard/models/')) {\n      await handleDashboardModels(req, res, route, {\n        modelStore: MODEL_STORE,\n        upstreams: UPSTREAMS,\n        accountPool: ACCOUNT_POOL,\n        geminiPool: GEMINI_ACCOUNT_POOL,\n        quotaManager: QUOTA_MANAGER,\n        geminiQuotaManager: GEMINI_QUOTA_MANAGER,\n        usageStore: USAGE_STORE,\n        envAliases: configuredAliases,\n        defaultModel: DEFAULT_MODEL,\n        onCacheInvalidate: () => invalidateModelCaches()\n      }, sendJson);\n      return;\n    }"
+    }
+  ]
+}

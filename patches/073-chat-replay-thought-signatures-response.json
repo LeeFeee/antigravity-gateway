@@ -1,0 +1,10 @@
+{
+  "name": "chat-replay-thought-signatures-response",
+  "file": "src/protocol.js",
+  "operations": [
+    {
+      "anchor": "  const message = { role: 'assistant', content: text || null };\n  if (result.thinking) message.reasoning_content = result.thinking;\n  if (result.toolCalls.length) message.tool_calls = result.toolCalls.map((call) => call.kind === 'custom' ? {",
+      "replacement": "  const message = { role: 'assistant', content: text || null };\n  if (result.thinking) message.reasoning_content = result.thinking;\n  // Replay metadata for OpenAI-completions clients: emit each tool call's\n  // thought signature as a discrete reasoning.encrypted detail keyed by the\n  // call id so clients can round-trip it in history. Gemini 3+ requires the\n  // signature on historical functionCall parts of follow-up requests.\n  const replayDetails = result.toolCalls.flatMap((call) => {\n    const signature = String(call.thoughtSignature || '').trim();\n    return call.id && signature ? [{ type: 'reasoning.encrypted', id: call.id, data: signature }] : [];\n  });\n  if (replayDetails.length) message.reasoning_details = replayDetails;\n  if (result.toolCalls.length) message.tool_calls = result.toolCalls.map((call) => call.kind === 'custom' ? {"
+    }
+  ]
+}

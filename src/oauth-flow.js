@@ -372,7 +372,7 @@ class OAuthFlow {
         };
         server.once('error', onError);
         server.once('listening', onListening);
-        server.listen(port, '127.0.0.1');
+        server.listen(port, '0.0.0.0');
       };
       listen(CALLBACK_PORT, true);
     });

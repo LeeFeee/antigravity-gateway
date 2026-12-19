@@ -1,0 +1,10 @@
+{
+  "name": "upstreams-custom-model-provider",
+  "file": "src/gateway-upstreams.js",
+  "operations": [
+    {
+      "anchor": "  providerFor(model) {\n    if (GEMINI_MODEL_IDS.has(model)) return 'gemini';\n    if (String(model).endsWith('-g')) throw new GatewayError('未注册的 Google Gemini API 模型。', { code: 'unknown_gemini_model', status: 404 });\n    return 'cloudcode';\n  }",
+      "replacement": "  providerFor(model) {\n    const customProvider = this.modelStore?.providerFor?.(model);\n    if (customProvider) return customProvider;\n    const upstream = this.modelStore?.resolveModelId?.(model)?.upstreamModel || model;\n    if (GEMINI_MODEL_IDS.has(upstream)) return 'gemini';\n    if (String(upstream).endsWith('-g')) throw new GatewayError('未注册的 Google Gemini API 模型。', { code: 'unknown_gemini_model', status: 404 });\n    return 'cloudcode';\n  }"
+    }
+  ]
+}

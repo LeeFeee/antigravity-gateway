@@ -631,12 +631,24 @@ function* normalizeChatSteps(payload, compiler = compileSchema, legacyCallIds) {
       let combined = text;
       const parts = internalPartsFromContent(message.content, 'chat');
       if (message.refusal) parts.push({ type: 'text', text: message.refusal });
+      // OpenAI-completions clients replay Gemini thought signatures as
+      // reasoning_details entries keyed by tool_call id. Map them back onto the
+      // functionCall parts so the native Antigravity history stays valid; the
+      // upstream rejects unsigned historical function calls on Gemini 3+.
+      const replaySignatures = new Map();
+      if (Array.isArray(message.reasoning_details)) {
+        for (const detail of message.reasoning_details) {
+          if (detail?.type === 'reasoning.encrypted' && typeof detail.id === 'string' && detail.id
+            && typeof detail.data === 'string' && detail.data) replaySignatures.set(detail.id, detail.data);
+        }
+      }
       if (Array.isArray(message.tool_calls)) {
         for (const call of message.tool_calls) {
           const custom = call.type === 'custom', name = custom ? call.custom.name : call.function.name;
           const input = custom ? call.custom.input : call.function.arguments;
           combined += `\n[ASSISTANT_TOOL_CALL id=${call.id} name=${name}]\n${input}`;
-          parts.push(toolCallPart(call.id, name, custom ? { input } : parseJsonValue(input), undefined, custom ? 'custom' : 'function'));
+          parts.push(toolCallPart(call.id, name, custom ? { input } : parseJsonValue(input),
+            replaySignatures.get(call.id), custom ? 'custom' : 'function'));
         }
       }
       messages.push({ role: message.role || 'user', text: combined, parts });
@@ -993,6 +1005,15 @@ function chatResponse(model, result, { legacyFunctions = false } = {}) {
   const text = deliveryText(result);
   const message = { role: 'assistant', content: text || null };
   if (result.thinking) message.reasoning_content = result.thinking;
+  // Replay metadata for OpenAI-completions clients: emit each tool call's
+  // thought signature as a discrete reasoning.encrypted detail keyed by the
+  // call id so clients can round-trip it in history. Gemini 3+ requires the
+  // signature on historical functionCall parts of follow-up requests.
+  const replayDetails = result.toolCalls.flatMap((call) => {
+    const signature = String(call.thoughtSignature || '').trim();
+    return call.id && signature ? [{ type: 'reasoning.encrypted', id: call.id, data: signature }] : [];
+  });
+  if (replayDetails.length) message.reasoning_details = replayDetails;
   if (result.toolCalls.length) message.tool_calls = result.toolCalls.map((call) => call.kind === 'custom' ? {
     id: call.id, type: 'custom', custom: { name: call.name, input: call.input ?? call.arguments?.input ?? '' }
   } : ({

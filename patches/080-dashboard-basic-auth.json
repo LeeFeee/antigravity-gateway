@@ -1,0 +1,14 @@
+{
+  "name": "dashboard-basic-auth",
+  "file": "antigravity-gateway.js",
+  "operations": [
+    {
+      "anchor": "function dashboardAccountPool(requestUrl) {",
+      "replacement": "function sha256Digest(value) {\n  return crypto.createHash('sha256').update(String(value || ''), 'utf8').digest();\n}\n\nfunction isDirectLocalDashboardRequest(req) {\n  if (req.headers['x-forwarded-for'] || req.headers['x-forwarded-host'] || req.headers['x-forwarded-proto']\n    || req.headers['forwarded'] || req.headers['cf-connecting-ip'] || req.headers['cf-ray']\n    || req.headers['tailscale-funnel-request'] || req.headers['tailscale-user-login']) {\n    return false;\n  }\n  try {\n    const hostHeader = String(req.headers.host || '').trim();\n    if (!hostHeader) return false;\n    const hostname = new URL(`http://${hostHeader}`).hostname;\n    return isLoopbackHost(hostname);\n  } catch {\n    return false;\n  }\n}\n\nfunction authorizeDashboardRequest(req, res) {\n  const expectedPass = String(process.env.ANTIGRAVITY_GATEWAY_DASHBOARD_PASSWORD || '').trim();\n  if (!expectedPass) return true;\n  if (process.env.ANTIGRAVITY_GATEWAY_DASHBOARD_AUTH_LOCAL_BYPASS === '1' && isDirectLocalDashboardRequest(req)) {\n    return true;\n  }\n  const expectedUser = String(process.env.ANTIGRAVITY_GATEWAY_DASHBOARD_USER || 'admin').trim() || 'admin';\n  const auth = String(req.headers.authorization || '').trim();\n  const match = auth.match(/^Basic\\s+(.+)$/i);\n  if (match) {\n    try {\n      const decoded = Buffer.from(match[1], 'base64').toString('utf8');\n      const colon = decoded.indexOf(':');\n      if (colon > 0) {\n        const user = decoded.slice(0, colon);\n        const pass = decoded.slice(colon + 1);\n        const userOk = crypto.timingSafeEqual(sha256Digest(user), sha256Digest(expectedUser));\n        const passOk = crypto.timingSafeEqual(sha256Digest(pass), sha256Digest(expectedPass));\n        if (userOk && passOk) return true;\n      }\n    } catch { /* reject invalid base64 */ }\n  }\n  sendJson(res, 401, {\n    error: { type: 'dashboard_unauthorized', message: '需要管理员用户名和密码才能访问看板。' }\n  }, {\n    'WWW-Authenticate': 'Basic realm=\"Antigravity Gateway Dashboard\", charset=\"UTF-8\"',\n    'Cache-Control': 'no-store'\n  });\n  return false;\n}\n\nfunction dashboardAccountPool(requestUrl) {"
+    },
+    {
+      "anchor": "    if (!DASHBOARD_ACCESS.allows(req.socket?.remoteAddress)) {\n      sendJson(res, 403, { error: { type: 'dashboard_local_only', message: 'Token 看板仅允许从网关所在设备或 ANTIGRAVITY_GATEWAY_DASHBOARD_ALLOW 所列来源访问。' } });\n      return;\n    }",
+      "replacement": "    if (!DASHBOARD_ACCESS.allows(req.socket?.remoteAddress)) {\n      sendJson(res, 403, { error: { type: 'dashboard_local_only', message: 'Token 看板仅允许从网关所在设备或 ANTIGRAVITY_GATEWAY_DASHBOARD_ALLOW 所列来源访问。' } });\n      return;\n    }\n    if (!authorizeDashboardRequest(req, res)) return;"
+    }
+  ]
+}

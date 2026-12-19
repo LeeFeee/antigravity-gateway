@@ -1,0 +1,10 @@
+{
+  "name": "chat-stream-forward-reasoning-details",
+  "file": "antigravity-gateway.js",
+  "operations": [
+    {
+      "anchor": "  if (choice.message.reasoning_content) first.reasoning_content = choice.message.reasoning_content;\n  if (choice.message.tool_calls) first.tool_calls = choice.message.tool_calls.map((call, index) => ({ index, ...call }));",
+      "replacement": "  if (choice.message.reasoning_content) first.reasoning_content = choice.message.reasoning_content;\n  if (choice.message.reasoning_details) first.reasoning_details = choice.message.reasoning_details;\n  if (choice.message.tool_calls) first.tool_calls = choice.message.tool_calls.map((call, index) => ({ index, ...call }));"
+    }
+  ]
+}

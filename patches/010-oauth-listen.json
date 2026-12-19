@@ -1,0 +1,7 @@
+{
+  "name": "oauth-listen-all-interfaces",
+  "file": "src/oauth-flow.js",
+  "operations": [
+    { "anchor": "server.listen(port, '127.0.0.1');", "replacement": "server.listen(port, '0.0.0.0');" }
+  ]
+}
